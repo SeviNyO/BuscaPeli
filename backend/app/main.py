@@ -7,7 +7,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
 from app.database import connection, fetch_all, fetch_one, initialize_schema
-from app.graph_views import accounts as graph_accounts, account_genres, account_network, movie_network, overview
+from app.graph_views import accounts as graph_accounts, account_genres, account_network, account_recommendation_paths, movie_network, overview
 from app.importer import import_movielens
 from app.movies import get_movie, search_movies
 from app.recommendations import RecommendationEngine
@@ -191,6 +191,14 @@ def list_graph_accounts(search: str = Query("", max_length=120), page: int = Que
 def graph_account_network(user_id: UUID, limit: int = Query(50, ge=1, le=150),
                           minRating: float = Query(4, ge=0.5, le=5)):
     result = account_network(user_id, limit, minRating)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Cuenta no encontrada")
+    return result
+
+
+@app.get("/api/v1/graphs/accounts/{user_id}/recommendation-paths")
+def graph_account_recommendations(user_id: UUID, limit: int = Query(8, ge=1, le=20)):
+    result = account_recommendation_paths(user_id, limit, engine)
     if result is None:
         raise HTTPException(status_code=404, detail="Cuenta no encontrada")
     return result

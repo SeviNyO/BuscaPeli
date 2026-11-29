@@ -1,8 +1,8 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import GraphCanvas from '../components/GraphCanvas.vue'
-import { graphOverview, graphAccounts, accountNetwork, accountGenres, movieNetwork } from '../api/graphs'
+import { graphOverview, graphAccounts, accountNetwork, accountRecommendationPaths, accountGenres, movieNetwork } from '../api/graphs'
 import { searchMovies } from '../api/movies'
 import { genreLabel, useMoviesStore } from '../stores/movies'
 
@@ -15,6 +15,8 @@ const target = ref('')
 const selectedAccount = ref(null)
 const selectedMovie = ref(null)
 const selectedNode = ref(null)
+const pathGuide = ref(null)
+let scrollToPath = false
 const accountSearch = ref('')
 const accounts = ref([])
 const accountPage = ref(1)
@@ -23,6 +25,8 @@ const movieSearch = ref('')
 const movieResults = ref([])
 const genre = ref('')
 const minRating = ref(4)
+const accountMode = ref('recommendations')
+const selectedRecommendationId = ref(null)
 const globalSearch = ref('')
 const nodeCategory = ref('all')
 const connectedOnly = ref(true)
@@ -45,12 +49,41 @@ const visibleOverview = computed(() => !overview.value ? null : {
   ...overview.value,
   nodes: connectedOnly.value ? overview.value.nodes.filter(node => connectedIds.value.has(node.id)) : overview.value.nodes,
 })
-const visibleDetail = computed(() => !detail.value ? null : {
-  ...detail.value,
-  nodes: connectedOnly.value
+const showingRecommendationPaths = computed(() => target.value === 'account' &&
+  graphType.value === 'user-movie' && accountMode.value === 'recommendations')
+const selectedRecommendation = computed(() => detail.value?.recommendations?.find(
+  item => item.movie_id === selectedRecommendationId.value) || detail.value?.recommendations?.[0] || null)
+const visibleDetail = computed(() => {
+  if (!detail.value) return null
+  if (showingRecommendationPaths.value) {
+    const path = selectedRecommendation.value?.path || []
+    if (!path.length) return { ...detail.value, nodes: detail.value.nodes.map(node => ({
+      ...node, layer: node.type === 'account' ? 0 : 1,
+    })) }
+    const ids = new Set(path)
+    const nodes = detail.value.nodes.filter(node => ids.has(node.id)).map(node => ({
+      ...node, layer: path.indexOf(node.id),
+    }))
+    const edges = detail.value.edges.filter(edge => ids.has(edge.source) && ids.has(edge.target) &&
+      (path.some((node, index) => index && node === edge.target && path[index - 1] === edge.source) ||
+       path.some((node, index) => index && node === edge.source && path[index - 1] === edge.target)))
+    return { ...detail.value, nodes, edges }
+  }
+  return { ...detail.value, nodes: connectedOnly.value
     ? detail.value.nodes.filter((node, index) => !detail.value.edges.length && index === 0 ||
       detail.value.edges.some(edge => edge.source === node.id || edge.target === node.id))
-    : detail.value.nodes,
+    : detail.value.nodes }
+})
+const selectedPathSteps = computed(() => {
+  const nodes = new Map((detail.value?.nodes || []).map(node => [node.id, node]))
+  return (selectedRecommendation.value?.path || []).map((id, index, path) => {
+    const node = nodes.get(id)
+    const previous = path[index - 1]
+    const edge = index ? detail.value.edges.find(item => item.source === previous && item.target === id ||
+      item.source === id && item.target === previous) : null
+    return { id, label: node?.label || id, type: node?.type,
+      rating: edge?.rating, cost: edge?.cost, isLast: index === path.length - 1 }
+  })
 })
 const filteredNodes = computed(() => (overview.value?.nodes || []).filter(node =>
   (nodeCategory.value === 'all' || node.type === nodeCategory.value) &&
@@ -62,13 +95,20 @@ const flowSteps = computed(() => {
     ? ['Cuenta registrada', 'Películas favoritas (≥ 4)', 'Géneros', 'Películas sugeridas']
     : ['Película elegida', 'Géneros compartidos', 'Películas candidatas']
   return target.value === 'account'
-    ? ['Cuenta registrada', 'Películas calificadas', 'Usuarios que coincidieron']
+    ? showingRecommendationPaths.value
+      ? selectedPathSteps.value.length
+        ? selectedPathSteps.value.map((step, index) => step.type === 'account' ? 'Cuenta registrada'
+          : step.type === 'dataset-user' ? step.label
+            : index === 1 ? `Favorita: ${step.label}`
+              : step.isLast ? `Recomendada: ${step.label}` : `Intermedia: ${step.label}`)
+        : ['Cuenta registrada', 'Película favorita', 'Usuarios del CSV', 'Película recomendada']
+      : ['Cuenta registrada', 'Películas calificadas', 'Usuarios que coincidieron']
     : ['Película elegida', 'Usuarios del CSV (≥ 4)', 'Películas candidatas (≥ 4)']
 })
 const currentNeighbors = computed(() => {
   if (!selectedNode.value || !detail.value) return []
-  const nodes = new Map(detail.value.nodes.map(node => [node.id, node]))
-  return detail.value.edges.filter(edge => edge.source === selectedNode.value.id || edge.target === selectedNode.value.id)
+  const nodes = new Map(visibleDetail.value.nodes.map(node => [node.id, node]))
+  return visibleDetail.value.edges.filter(edge => edge.source === selectedNode.value.id || edge.target === selectedNode.value.id)
     .map(edge => ({ node: nodes.get(edge.source === selectedNode.value.id ? edge.target : edge.source), edge }))
     .filter(item => item.node)
 })
@@ -108,8 +148,18 @@ function chooseAccount(account) {
   selectedAccount.value = account
   selectedMovie.value = null
   selectedNode.value = null
+  selectedRecommendationId.value = null
   genre.value = ''
+  accountMode.value = 'recommendations'
   target.value = 'account'
+  if (graphType.value === 'user-movie' && overview.value) {
+    const node = overview.value.nodes.find(item => item.id === `account:${account.id}`)
+    if (node) {
+      overviewSelection.value = node
+      focusedOverviewId.value = node.id
+      if (!connectedIds.value.has(node.id)) connectedOnly.value = false
+    }
+  }
 }
 
 function chooseMovie(movie) {
@@ -124,8 +174,8 @@ function chooseGlobalNode(node) {
   overviewSelection.value = node
   focusedOverviewId.value = node.id
   if (!connectedIds.value.has(node.id)) connectedOnly.value = false
-  if (node.type === 'account') chooseAccount({ id: node.id.slice(8), name: node.label })
-  else if (node.type === 'movie') chooseMovie(node)
+  if (node.type === 'account') { scrollToPath = true; chooseAccount({ id: node.id.slice(8), name: node.label }) }
+  else if (node.type === 'movie') { scrollToPath = true; chooseMovie(node) }
 }
 
 async function loadDetail() {
@@ -139,7 +189,9 @@ async function loadDetail() {
     if (target.value === 'account') {
       result = graphType.value === 'movie-genre'
         ? await accountGenres(selectedAccount.value.id, genre.value)
-        : await accountNetwork(selectedAccount.value.id, minRating.value)
+        : accountMode.value === 'recommendations'
+          ? await accountRecommendationPaths(selectedAccount.value.id)
+          : await accountNetwork(selectedAccount.value.id, minRating.value)
       if (request === detailRequest && graphType.value === 'movie-genre' && genre.value && !result.available_genres.includes(genre.value)) {
         genre.value = ''
         return
@@ -153,7 +205,14 @@ async function loadDetail() {
 }
 
 watch(graphType, () => { genre.value = ''; nodeCategory.value = 'all'; loadOverview() })
-watch([graphType, target, selectedAccount, selectedMovie, genre, minRating], loadDetail)
+watch([graphType, target, selectedAccount, selectedMovie, genre, minRating, accountMode], loadDetail)
+watch(detail, async result => {
+  if (result && scrollToPath) {
+    scrollToPath = false
+    await nextTick()
+    pathGuide.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+})
 watch(globalSearch, () => { visibleNodes.value = 40 })
 onMounted(() => { loadOverview(); loadAccounts() })
 </script>
@@ -173,8 +232,11 @@ onMounted(() => { loadOverview(); loadAccounts() })
     <section class="graph-panel">
       <div class="panel-heading"><div><span class="eyebrow">01 / PANORAMA</span><h2>Una muestra que sí se puede leer</h2><p>Arrastra para mover, amplía con la rueda y selecciona un nodo para seguir su relación.</p></div>
         <span v-if="overview" class="stats">{{ overview.nodes.length }} nodos en total · {{ overview.total_edges }} aristas reales</span></div>
-      <div class="sample-explain"><span class="sample-icon">✦</span><div><strong>{{ connectedOnly ? 'Solo nodos de la muestra' : 'Todos los nodos del catálogo' }}</strong>
-        <p>{{ connectedOnly ? `Ves ${visibleOverview?.nodes.length || 0} nodos unidos por ${overview?.edges.length || 0} aristas reales seleccionadas para explicar el grafo.` : 'Todos los nodos están disponibles; la cámara empieza ampliada sobre la muestra. Muévete y aléjate para explorar el resto.' }}</p></div></div>
+      <div class="sample-explain"><span class="sample-icon">✦</span><div><strong>{{ connectedOnly ? 'Solo nodos con conexiones visibles' : 'Todos los nodos del catálogo' }}</strong>
+        <p>{{ connectedOnly ? graphType === 'user-movie'
+          ? `Se muestran TODAS las películas que cada cuenta calificó con 4 o más, junto a una pequeña muestra de usuarios del CSV (${visibleOverview?.nodes.length || 0} nodos, ${overview?.edges.length || 0} aristas). Haz clic en una cuenta para destacar todas sus conexiones.`
+          : `Ves ${visibleOverview?.nodes.length || 0} nodos unidos por ${overview?.edges.length || 0} aristas reales seleccionadas para explicar el grafo.`
+          : 'Todos los nodos están disponibles; la cámara empieza ampliada sobre la muestra. Muévete y aléjate para explorar el resto.' }}</p></div></div>
       <div class="graph-controls" role="group" aria-label="Nodos del panorama">
         <button :class="{ active: connectedOnly }" :aria-pressed="connectedOnly" @click="connectedOnly = true">Solo nodos conectados</button>
         <button :class="{ active: !connectedOnly }" :aria-pressed="!connectedOnly" @click="connectedOnly = false">Todos los nodos</button>
@@ -215,22 +277,54 @@ onMounted(() => { loadOverview(); loadAccounts() })
       </div>
       <div v-if="target" class="detail-heading">
         <div><h3>{{ target === 'account' ? selectedAccount?.name : selectedMovie?.title }}</h3>
-          <p v-if="target === 'account' && graphType === 'user-movie'">Sus calificaciones conectan con usuarios del CSV y otras cuentas a través de películas compartidas. Estas aristas de cuentas son exploratorias; el ranking colaborativo usa los usuarios del CSV.</p>
+          <p v-if="showingRecommendationPaths">Sigue la ruta desde una de sus películas favoritas hasta cada película recomendada. Elige una recomendación para ver quién la calificó y por qué llegó a ella.</p>
+          <p v-else-if="target === 'account' && graphType === 'user-movie'">Sus calificaciones conectan con usuarios del CSV y otras cuentas a través de películas compartidas. Estas aristas de cuentas son exploratorias; el ranking colaborativo usa los usuarios del CSV.</p>
           <p v-else-if="target === 'account'">Películas calificadas con 4 o más → géneros → otras películas. Las candidatas son una muestra.</p>
           <p v-else>Se muestran caminos reales de dos saltos hacia las películas recomendadas. Las aristas del ranking completo pueden ser más numerosas.</p>
         </div>
-        <label v-if="target === 'account' && graphType === 'user-movie'">Nota mínima <select v-model.number="minRating"><option :value="0.5">0.5</option><option :value="3">3</option><option :value="4">4</option><option :value="4.5">4.5</option><option :value="5">5</option></select></label>
+        <label v-if="target === 'account' && graphType === 'user-movie' && accountMode === 'connections'">Nota mínima <select v-model.number="minRating"><option :value="0.5">0.5</option><option :value="3">3</option><option :value="4">4</option><option :value="4.5">4.5</option><option :value="5">5</option></select></label>
         <label v-if="target === 'account' && graphType === 'movie-genre'">Género <select v-model="genre"><option value="">Todos mis géneros</option><option v-for="name in detail?.available_genres || []" :key="name" :value="name">{{ genreLabel(name) }}</option></select></label>
       </div>
-      <div v-if="target" class="path-guide"><template v-for="(step, index) in flowSteps" :key="step"><span class="path-step"><small>PASO {{ index + 1 }}</small>{{ step }}</span><span v-if="index < flowSteps.length - 1" class="path-arrow">→</span></template></div>
+      <div v-if="target === 'account' && graphType === 'user-movie'" class="graph-tabs account-modes" role="group" aria-label="Tipo de relaciones de la cuenta">
+        <button :class="{ active: accountMode === 'recommendations' }" @click="accountMode = 'recommendations'">Cómo llega a las recomendaciones</button>
+        <button :class="{ active: accountMode === 'connections' }" @click="accountMode = 'connections'">Coincidencias con otros usuarios</button>
+      </div>
+      <div v-if="target" ref="pathGuide" class="path-guide"><template v-for="(step, index) in flowSteps" :key="step"><span class="path-step"><small>PASO {{ index + 1 }}</small>{{ step }}</span><span v-if="index < flowSteps.length - 1" class="path-arrow">→</span></template></div>
       <p v-if="target" class="graph-note">{{ graphType === 'user-movie' ? target === 'account'
-        ? 'Este camino cuenta → película → usuario es exploratorio. Las cuentas registradas no se usan para calcular comunidades; Kruskal las precalcula globalmente con los usuarios del CSV.'
+        ? showingRecommendationPaths
+          ? 'El recomendador usa hasta cinco películas favoritas como puntos de partida. BFS encuentra candidatas en dos saltos y Bellman-Ford determina el camino de menor costo (puede tener más saltos); Kruskal y UFDS calculan comunidades globales de usuarios del CSV.'
+          : 'Este camino cuenta → película → usuario es exploratorio. Las cuentas registradas no se usan para calcular comunidades; Kruskal las precalcula globalmente con los usuarios del CSV.'
         : 'Este es el camino de BFS del recomendador. Bellman-Ford usa costo 5.5 − calificación; Kruskal y UFDS aportan comunidades globales de usuarios del CSV.'
         : 'BFS recorre película → género → película. El ranking por género ordena las candidatas por coincidencia y calificación.' }}</p>
       <p v-if="loadingDetail">Cargando relaciones…</p>
       <template v-else-if="detail">
-        <p class="graph-note">{{ detail.note || (detail.truncated ? `Mostrando 50 de ${detail.total_rated} películas calificadas.` : `${detail.total || detail.total_rated || 0} películas relacionadas.`) }} · {{ visibleDetail.nodes.length }} nodos · {{ detail.edges.length }} aristas visibles.</p>
-        <GraphCanvas :data="visibleDetail" :focus-id="selectedNode?.id || ''" :layout="target === 'account' && graphType === 'movie-genre' ? 'account-genres' : target === 'account' ? 'account' : graphType === 'movie-genre' ? 'movie-genre' : 'movie'" height="610px" @select="selectedNode = $event" />
+        <div v-if="showingRecommendationPaths" class="recommendation-explorer">
+          <p v-if="detail.cold_start" class="graph-note">Esta cuenta necesita al menos una película con 4 o más para seguir el camino de una recomendación.</p>
+          <template v-else><h3>Películas favoritas usadas por el algoritmo (máximo cinco)</h3>
+            <div class="seed-list"><span v-for="seed in detail.seeds" :key="seed.movie.movie_id">{{ seed.movie.title }} <strong>★ {{ seed.rating }}</strong></span></div>
+            <h3>Elige una recomendación para ver el camino completo</h3>
+            <p v-if="!detail.recommendations.length">No se encontraron recomendaciones colaborativas para estas películas.</p>
+            <div class="recommendation-list"><button v-for="item in detail.recommendations" :key="item.movie_id" :class="{ active: selectedRecommendation?.movie_id === item.movie_id }" @click="selectedRecommendationId = item.movie_id; selectedNode = null">
+              <strong>{{ item.movie.title }}</strong><small>Desde {{ detail.seeds.find(seed => seed.movie.movie_id === item.seed_movie_id)?.movie.title }} · costo {{ item.affinity_cost.toFixed(2) }}</small></button></div>
+          </template>
+        </div>
+        <div v-if="showingRecommendationPaths && selectedRecommendation" class="path-legend">
+          <span><i class="legend-dot account-dot"></i> Cuenta</span>
+          <span><i class="legend-dot seed-dot"></i> Película que le gustó</span>
+          <span><i class="legend-dot user-dot"></i> Usuario del CSV</span>
+          <span><i class="legend-dot intermediate-dot"></i> Película intermedia</span>
+          <span><i class="legend-dot recommended-dot"></i> Película recomendada</span>
+        </div>
+        <p class="graph-note">{{ detail.note || (detail.truncated ? `Mostrando 50 de ${detail.total_rated} películas calificadas.` : `${detail.total || detail.total_rated || 0} películas relacionadas.`) }} · {{ visibleDetail.nodes.length }} nodos · {{ visibleDetail.edges.length }} aristas visibles.</p>
+        <GraphCanvas :data="visibleDetail" :focus-id="showingRecommendationPaths ? '' : (selectedNode?.id || '')" :layout="showingRecommendationPaths ? 'account-recommendations' : target === 'account' && graphType === 'movie-genre' ? 'account-genres' : target === 'account' ? 'account' : graphType === 'movie-genre' ? 'movie-genre' : 'movie'" height="610px" @select="selectedNode = $event" />
+        <div v-if="showingRecommendationPaths && selectedRecommendation" class="path-evidence">
+          <h3>Así se llegó a {{ selectedRecommendation.movie.title }}</h3>
+          <p>La ruta resaltada usa calificaciones reales de usuarios del CSV. Costo de afinidad: <strong>{{ selectedRecommendation.affinity_cost.toFixed(2) }}</strong>. {{ selectedRecommendation.recommended_by_users }} usuarios de las comunidades afines calificaron bien la película; la ruta muestra el camino mínimo de Bellman-Ford, no a todos ellos.</p>
+          <ol><li v-for="(step, index) in selectedPathSteps" :key="`${step.id}-${index}`">
+            <span class="path-index">{{ index + 1 }}</span><span><strong>{{ step.label }}</strong><small>{{ step.type === 'account' ? 'Cuenta registrada' : step.type === 'dataset-user' ? 'Usuario del CSV' : step.isLast ? 'Película recomendada' : index === 1 ? 'Película favorita' : 'Película intermedia' }}</small></span>
+            <span v-if="step.rating" class="path-rating">★ {{ step.rating.toFixed(1) }}<small v-if="step.cost">Costo 5.5 − {{ step.rating.toFixed(1) }} = {{ step.cost.toFixed(1) }}</small></span>
+          </li></ol>
+        </div>
         <div v-if="selectedNode" class="selection"><h3>{{ selectedNode.label }}</h3><p>{{ selectedNode.type }} <span v-if="selectedNode.shared_movies">· {{ selectedNode.shared_movies }} películas en común</span></p>
           <button v-if="selectedNode.type === 'movie'" class="btn-secondary" @click="chooseMovie(selectedNode)">Explorar desde esta película</button>
           <button v-if="selectedNode.type === 'account' && selectedNode.id !== `account:${selectedAccount?.id}`" class="btn-secondary" @click="chooseAccount({ id: selectedNode.id.slice(8), name: selectedNode.label })">Explorar esta cuenta</button>
@@ -279,8 +373,30 @@ onMounted(() => { loadOverview(); loadAccounts() })
 .pager { display:flex; justify-content:space-between; align-items:center; margin-top:10px; }.pager button:disabled { opacity:.4; }
 .detail-heading { margin:22px 0 12px; }.detail-heading label { min-width:200px; }
 .path-guide { display:flex; align-items:stretch; flex-wrap:wrap; gap:9px; margin:20px 0 14px; }
+.path-guide { scroll-margin-top:92px; }
 .path-step { display:flex; flex-direction:column; gap:3px; justify-content:center; padding:11px 16px; border-radius:12px; background:#202b3c; border:1px solid #43516a; font-weight:650; }
 .path-step small { color:#68b6ff; font-weight:800; font-size:10px; letter-spacing:.1em; }.path-arrow { align-self:center; color:#69dbab; font-size:24px; }
+.account-modes { margin:20px 0 8px; }
+.recommendation-explorer { display:grid; gap:13px; margin:20px 0; }
+.recommendation-explorer h3 { font-size:16px; }
+.seed-list,.recommendation-list { display:flex; flex-wrap:wrap; gap:9px; }
+.seed-list span { padding:10px 13px; border-radius:9px; border:1px solid #665623; background:#292819; }
+.seed-list strong { color:#f5c518; margin-left:8px; }
+.recommendation-list button { display:flex; flex-direction:column; gap:5px; min-width:200px; max-width:300px; padding:12px; text-align:left; background:#202c3c; border:1px solid #44536b; border-radius:10px; color:#f3f6ff; cursor:pointer; }
+.recommendation-list button.active { border-color:#69dbab; box-shadow:inset 0 0 0 1px #69dbab; background:#224039; }
+.recommendation-list small { color:#bacada; font-size:12px; }
+.path-legend { display:flex; flex-wrap:wrap; gap:12px; margin:14px 0; color:#d5dfec; }
+.path-legend span { display:inline-flex; align-items:center; gap:7px; font-size:12px; }
+.legend-dot { display:inline-block; width:12px; height:12px; border-radius:50%; background:#f05a65; }
+.legend-dot.account-dot { background:#f5c518; }.legend-dot.seed-dot { background:#ffc16e; }
+.legend-dot.user-dot { background:#68b6ff; }.legend-dot.recommended-dot { background:#69dbab; }
+.path-evidence { background:#172537; border:1px solid #3c6681; border-radius:14px; padding:22px; margin-top:18px; }
+.path-evidence h3 { color:#f4f7fb; }.path-evidence p { max-width:850px; }
+.path-evidence ol { padding:0; margin:14px 0 0; list-style:none; display:flex; flex-wrap:wrap; gap:10px; }
+.path-evidence li { display:flex; align-items:center; gap:10px; border:1px solid #384b64; background:#1d2d41; padding:11px; border-radius:10px; min-width:170px; flex:1; }
+.path-evidence li > span:nth-child(2) { display:flex; flex-direction:column; gap:3px; }.path-evidence li small { display:block; color:#b1c0d4; font-size:11px; }
+.path-index { display:grid; place-items:center; flex:none; width:26px; height:26px; border-radius:50%; background:#335b70; color:white; font-weight:700; }
+.path-rating { margin-left:auto; color:#f5c518; white-space:nowrap; font-weight:700; }.path-rating small { white-space:normal; }
 select { display:block; width:100%; margin-top:6px; background:#141722; border:1px solid var(--color-border-default); border-radius:10px; padding:12px; color:var(--color-text-primary); }
 .selection { background:#141722; padding:18px; border-radius:12px; margin-top:14px; }.selection button { margin:10px 0; }
 .neighbor-list span { border:1px solid var(--color-border-default); padding:6px 10px; border-radius:8px; }.neighbor-list strong { color:#f5c518; }

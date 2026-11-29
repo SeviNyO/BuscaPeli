@@ -2,7 +2,7 @@ from collections import defaultdict
 from itertools import combinations
 from uuid import UUID
 
-from app.algorithms.bellman_ford import bellman_ford
+from app.algorithms.bellman_ford import bellman_ford, shortest_path
 from app.algorithms.graph import Graph, bfs
 from app.algorithms.greedy import greedy_top_n
 from app.algorithms.kruskal import Edge, kruskal
@@ -60,7 +60,8 @@ class RecommendationEngine:
             peers = seed_users
         candidates = {node[1] for node, depth in distances.items()
                       if depth == 2 and node[0] == "movie" and node[1] != movie_id}
-        costs = bellman_ford(self.user_movie, start, set(distances), allowed_edge)
+        costs, predecessors = bellman_ford(self.user_movie, start, set(distances), allowed_edge,
+                                           with_predecessors=True)
         peer_ratings = fetch_all(
             "SELECT user_id,movie_id,rating FROM dataset_ratings WHERE user_id = ANY(%s) AND rating >= %s",
             (list(peers), threshold)) if peers else []
@@ -78,7 +79,11 @@ class RecommendationEngine:
                             "reason": "similar_users"})
         ranked = merge_sort(results, key=lambda item: (item["affinity_cost"], -item["recommended_by_users"],
                                                         item["movie"]["title"].casefold()))
-        return {"movie": seed, "items": greedy_top_n(ranked, limit), "total": len(ranked),
+        selected = greedy_top_n(ranked, limit)
+        for item in selected:
+            # BFS identifica la candidata; Bellman-Ford puede elegir un camino de más de dos saltos.
+            item["affinity_path"] = shortest_path(predecessors, start, ("movie", item["movie"]["movie_id"]))
+        return {"movie": seed, "items": selected, "total": len(ranked),
                 "algorithm": ["BFS", "Kruskal", "UFDS", "Bellman-Ford", "Merge Sort", "Greedy Top-N"],
                 "communities_used": len(communities)}
 
@@ -108,7 +113,8 @@ class RecommendationEngine:
         """, (user_id, self.min_rating))
         if not seeds:
             return {"items": search_movies(sort="popular", page_size=limit)["items"], "total": 0, "cold_start": True}
-        seed_ids = {row["movie_id"] for row in seeds}
+        watched_ids = {row["movie_id"] for row in fetch_all(
+            "SELECT movie_id FROM user_ratings WHERE user_id=%s", (user_id,))}
         best = {}
         for row in seeds:
             response = self.collaborative(row["movie_id"], max(limit, 20), self.min_rating)
@@ -116,8 +122,8 @@ class RecommendationEngine:
                 continue
             for item in response["items"]:
                 movie_id = item["movie"]["movie_id"]
-                if movie_id not in seed_ids and (movie_id not in best or item["affinity_cost"] < best[movie_id]["affinity_cost"]):
-                    best[movie_id] = item
+                if movie_id not in watched_ids and (movie_id not in best or item["affinity_cost"] < best[movie_id]["affinity_cost"]):
+                    best[movie_id] = {**item, "seed_movie_id": row["movie_id"]}
         ranked = merge_sort(list(best.values()), key=lambda item: (
             item["affinity_cost"], -item["recommended_by_users"], item["movie"]["title"].casefold()))
         return {"items": greedy_top_n(ranked, limit), "total": len(ranked), "cold_start": False,

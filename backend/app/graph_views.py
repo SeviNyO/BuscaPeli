@@ -43,10 +43,10 @@ def overview(kind):
     sample = fetch_all("""SELECT user_id,movie_id,rating FROM dataset_ratings
         WHERE user_id=ANY(%s) AND movie_id=ANY(%s) AND rating>=4""",
                        ([row["user_id"] for row in sample_users], popular_ids))
-    account_sample = fetch_all("""SELECT user_id,movie_id,rating FROM (
-        SELECT user_id,movie_id,rating,ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY rating DESC,movie_id) AS n
-        FROM user_ratings
-    ) r WHERE n=1 ORDER BY user_id LIMIT 4""")
+    # Las cuentas no son una muestra de una película: cada película que les gustó
+    # debe aparecer conectada, incluso si no figura entre las populares del CSV.
+    account_sample = fetch_all("""SELECT user_id,movie_id,rating FROM user_ratings
+        WHERE rating >= 4 ORDER BY user_id,movie_id""")
     edges = [_edge(f"dataset-user:{r['user_id']}", f"movie:{r['movie_id']}", r["rating"], "movielens")
              for r in sample]
     edges.extend(_edge(f"account:{r['user_id']}", f"movie:{r['movie_id']}", r["rating"], "account")
@@ -118,6 +118,62 @@ def account_network(user_id: UUID, limit: int, min_rating: float):
                      for r in rows)
     return {"nodes": nodes, "edges": edges, "total_rated": total, "truncated": total > limit,
             "note": "Las cuentas registradas son una capa de exploración; las comunidades del recomendador usan MovieLens."}
+
+
+def account_recommendation_paths(user_id: UUID, limit: int, engine):
+    account = _account(user_id)
+    if account is None:
+        return None
+    center = f"account:{user_id}"
+    nodes = {center: {"id": center, "type": "account", "label": account["display_name"]}}
+    edges = {}
+    seeds = fetch_all("""SELECT movie_id,rating FROM user_ratings WHERE user_id=%s AND rating >= %s
+        ORDER BY rating DESC,updated_at DESC LIMIT 5""", (user_id, engine.min_rating))
+    if not seeds:
+        return {"nodes": list(nodes.values()), "edges": [], "recommendations": [], "seeds": [],
+                "cold_start": True, "note": "Esta cuenta aún no tiene películas calificadas con 4 o más."}
+    movies = {movie["movie_id"]: movie for movie in all_movies()}
+    seed_ratings = {row["movie_id"]: float(row["rating"]) for row in seeds}
+    for movie_id, rating in seed_ratings.items():
+        node = _movie(movies[movie_id])
+        nodes[node["id"]] = {**node, "seed": True}
+        edges[(center, node["id"])] = _edge(center, node["id"], rating, "account")
+
+    response = engine.personalized(user_id, limit)
+    recommendations = []
+    for item in response["items"]:
+        path = [center]
+        for kind, node_id in item["affinity_path"]:
+            key = f"{'dataset-user' if kind == 'user' else 'movie'}:{node_id}"
+            if kind == "user":
+                nodes.setdefault(key, {"id": key, "type": "dataset-user", "label": f"Usuario {node_id}"})
+            else:
+                node = _movie(movies[node_id])
+                nodes.setdefault(key, node)
+            path.append(key)
+        candidate_id = f"movie:{item['movie']['movie_id']}"
+        if len(path) < 4 or path[-1] != candidate_id:
+            raise RuntimeError("Bellman-Ford no devolvió un camino válido para la recomendación")
+        nodes[candidate_id]["recommended"] = True
+        for left, right in zip(path[1:], path[2:]):
+            left_kind, left_id = left.split(":", 1)
+            right_kind, right_id = right.split(":", 1)
+            movie_id = int(left_id if left_kind == "movie" else right_id)
+            dataset_id = int(left_id if left_kind == "dataset-user" else right_id)
+            cost = engine.user_movie.get_weight(("movie", movie_id), ("user", dataset_id))
+            if cost is None:
+                raise RuntimeError("El camino de afinidad contiene una arista inexistente")
+            edges.setdefault(tuple(sorted((left, right))),
+                             {**_edge(left, right, 5.5 - cost, "movielens"), "cost": cost})
+        recommendations.append({"movie": item["movie"], "movie_id": item["movie"]["movie_id"],
+                                "affinity_cost": item["affinity_cost"],
+                                "recommended_by_users": item["recommended_by_users"],
+                                "seed_movie_id": item["seed_movie_id"], "path": path})
+    return {"nodes": list(nodes.values()), "edges": list(edges.values()),
+            "recommendations": recommendations,
+            "seeds": [{"movie": movies[row["movie_id"]], "rating": seed_ratings[row["movie_id"]]}
+                      for row in seeds], "cold_start": False,
+            "note": "BFS busca candidatas desde cada película favorita; Bellman-Ford calcula el camino de afinidad que aparece al elegir una recomendación. Kruskal y UFDS forman comunidades globales del CSV."}
 
 
 def account_genres(user_id: UUID, limit: int, engine, genre: str | None = None):

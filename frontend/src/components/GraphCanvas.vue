@@ -19,6 +19,7 @@ let neighbors = new Set()
 const colors = { movie: '#f05a65', account: '#f5c518', 'dataset-user': '#68b6ff', genre: '#69dbab' }
 
 function laneFor(node, firstMovie, firstAccount) {
+  if (props.layout === 'account-recommendations') return node.layer ?? 0
   if (props.layout === 'account-genres') {
     if (node.id === firstAccount) return 0
     if (node.type === 'movie') return node.recommended ? 3 : 1
@@ -79,7 +80,7 @@ function render() {
         labelBackgroundColor: '#1d2637',
         labelBackgroundPadding: 3,
         labelPosition: lane === lastLane ? 'left' : 'right',
-        color: colors[node.type] || '#ffffff',
+        color: node.recommended ? '#69dbab' : node.seed ? '#ffc16e' : colors[node.type] || '#ffffff',
         size: node.recommended || node.id === firstAccount || node.id === firstMovie ? 9 : 6,
         details: node,
       })
@@ -90,6 +91,7 @@ function render() {
       graph.addEdgeWithKey(`edge-${index}`, edge.source, edge.target, {
         size: edge.rating ? 2 : 1.3,
         color: edge.origin === 'account' ? '#a98839' : '#56657c',
+        opacity: props.layout === 'overview' ? 0.4 : 0.85,
       })
     }
   })
@@ -101,11 +103,12 @@ function render() {
       labelColor: '#f3f6ff', labelSize: 13, labelBackgroundColor: '#1d2637',
       labelVisibility: { attribute: 'labelVisibility', defaultValue: 'auto' },
       labelPosition: { attribute: 'labelPosition', defaultValue: 'right' },
-    } },
+    }, edges: { ...DEFAULT_STYLES.edges, opacity: { attribute: 'opacity', defaultValue: 0.85 } } },
     nodeReducer: (node, data) => props.focusId && graph.hasNode(props.focusId) && !neighbors.has(node)
       ? { ...data, color: '#343b4c', labelVisibility: 'hidden' } : data,
     edgeReducer: (edge, data) => props.focusId && graph.hasNode(props.focusId) && !graph.extremities(edge).includes(props.focusId)
-      ? { ...data, visibility: 'hidden' } : data,
+      ? { ...data, visibility: 'hidden' }
+      : props.focusId && graph.hasNode(props.focusId) ? { ...data, opacity: 1, size: 2.2 } : data,
   })
   renderer.on('clickNode', ({ node }) => emit('select', graph.getNodeAttribute(node, 'details')))
   if (dense) {
