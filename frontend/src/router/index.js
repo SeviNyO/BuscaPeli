@@ -34,6 +34,11 @@ const router = createRouter({
       component: RegisterView
     },
     {
+      path: '/graphs',
+      name: 'graphs',
+      component: () => import('../views/GraphView.vue')
+    },
+    {
       path: '/onboarding',
       name: 'onboarding',
       component: OnboardingView

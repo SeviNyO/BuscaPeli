@@ -20,7 +20,7 @@ async function login(){loading.value=true;message.value='';try{await store.login
     <label class="auth-field"><NavigationIcon name="lock" class="field-icon" /><input v-model="password" required :type="visible?'text':'password'" placeholder="Contraseña" aria-label="Contraseña" autocomplete="current-password"><button type="button" :aria-label="visible?'Ocultar contraseña':'Mostrar contraseña'" @click="visible=!visible"><NavigationIcon :name="visible?'eye-off':'eye'" class="visibility-icon" /></button></label>
     <button class="btn-primary" :disabled="loading">{{loading?'Ingresando…':'Ingresar'}}</button>
   </form>
-  <div class="auth-foot"><button class="plain-button" @click="message='La recuperación requiere conectar el backend.'">¿Olvidaste tu contraseña?</button><p>¿No tienes una cuenta? <RouterLink to="/register">Regístrate</RouterLink></p><p v-if="message" role="status">{{message}}</p></div>
+  <div class="auth-foot"><button class="plain-button" @click="message='La recuperación requiere conectar el backend.'">¿Olvidaste tu contraseña?</button><p>¿No tienes una cuenta? <RouterLink to="/register">Regístrate</RouterLink></p><p><RouterLink to="/graphs">Vista de grafos — explorar sin iniciar sesión</RouterLink></p><p v-if="message" role="status">{{message}}</p></div>
 </AuthLayout>
 </template>
 

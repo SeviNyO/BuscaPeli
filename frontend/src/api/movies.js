@@ -13,3 +13,5 @@ export const getTopRated = (limit, minRatings = 20) => api(`/movies/top-rated?li
 export const getCollaborativeRecommendations = id => api(`/recommendations/movies/${id}`)
 export const getGenreRecommendations = id => api(`/recommendations/movies/${id}/by-genre`)
 export const getPersonalizedRecommendations = () => api('/recommendations/me')
+export const getPersonalizedGenreRecommendations = (genre = '') =>
+  api(`/recommendations/me/by-genre?${new URLSearchParams({ genre })}`)

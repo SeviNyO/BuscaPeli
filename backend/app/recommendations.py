@@ -8,7 +8,7 @@ from app.algorithms.greedy import greedy_top_n
 from app.algorithms.kruskal import Edge, kruskal
 from app.algorithms.merge_sort import merge_sort
 from app.database import fetch_all, fetch_one
-from app.movies import all_movies, get_movie, search_movies
+from app.movies import GENRES_EN, all_movies, get_movie, normalize, search_movies
 
 
 class RecommendationEngine:
@@ -122,3 +122,41 @@ class RecommendationEngine:
             item["affinity_cost"], -item["recommended_by_users"], item["movie"]["title"].casefold()))
         return {"items": greedy_top_n(ranked, limit), "total": len(ranked), "cold_start": False,
                 "algorithm": ["BFS", "Kruskal", "UFDS", "Bellman-Ford", "Merge Sort", "Greedy Top-N"]}
+
+    def personalized_by_genre(self, user_id: UUID, limit: int = 20, genre: str | None = None):
+        ratings = fetch_all("SELECT movie_id,rating FROM user_ratings WHERE user_id=%s", (user_id,))
+        movies = all_movies()
+        by_id = {movie["movie_id"]: movie for movie in movies}
+        watched = {row["movie_id"] for row in ratings}
+        liked = [row for row in ratings if float(row["rating"]) >= self.min_rating]
+        genre_weights = defaultdict(float)
+        for row in liked:
+            for name in by_id[row["movie_id"]]["genres"]:
+                genre_weights[name] += float(row["rating"])
+        selected = GENRES_EN.get(normalize(genre), genre) if genre else None
+        available = sorted(genre_weights)
+        if selected and selected not in genre_weights:
+            return {"items": [], "total": 0, "available_genres": available,
+                    "selected_genre": selected, "cold_start": not liked}
+        reachable = set()
+        for row in liked:
+            if selected and selected not in by_id[row["movie_id"]]["genres"]:
+                continue
+            distances, _ = bfs(self.movie_genre, ("movie", row["movie_id"]), 2)
+            reachable.update(node[1] for node, depth in distances.items()
+                             if depth == 2 and node[0] == "movie")
+        results = []
+        for movie in movies:
+            if movie["movie_id"] in watched or movie["movie_id"] not in reachable:
+                continue
+            shared = sorted(set(movie["genres"]) & ({selected} if selected else genre_weights.keys()))
+            if shared:
+                results.append({"movie": movie, "shared_genres": shared,
+                                "genre_score": round(sum(genre_weights[name] for name in shared), 2),
+                                "reason": "liked_genres"})
+        ranked = merge_sort(results, key=lambda item: (-item["genre_score"],
+                                                     -item["movie"]["average_rating"],
+                                                     item["movie"]["title"].casefold()))
+        return {"items": greedy_top_n(ranked, limit), "total": len(ranked),
+                "available_genres": available, "selected_genre": selected,
+                "cold_start": not liked, "algorithm": ["BFS", "Merge Sort", "Greedy Top-N"]}

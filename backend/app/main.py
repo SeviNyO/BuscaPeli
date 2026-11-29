@@ -7,6 +7,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
 from app.database import connection, fetch_all, fetch_one, initialize_schema
+from app.graph_views import accounts as graph_accounts, account_genres, account_network, movie_network, overview
 from app.importer import import_movielens
 from app.movies import get_movie, search_movies
 from app.recommendations import RecommendationEngine
@@ -167,6 +168,49 @@ def recommendations(movie_id: int, limit: int = Query(12, ge=0, le=100), minRati
 @app.get("/api/v1/recommendations/me")
 def my_recommendations(limit: int = Query(20, ge=0, le=100), user_id: UUID = Depends(current_user_id)):
     return engine.personalized(user_id, limit)
+
+
+@app.get("/api/v1/recommendations/me/by-genre")
+def my_genre_recommendations(limit: int = Query(20, ge=0, le=100), genre: str | None = None,
+                             user_id: UUID = Depends(current_user_id)):
+    return engine.personalized_by_genre(user_id, limit, genre)
+
+
+@app.get("/api/v1/graphs/overview")
+def graph_overview(type: str = Query("user-movie", pattern="^(user-movie|movie-genre)$")):
+    return overview(type)
+
+
+@app.get("/api/v1/graphs/accounts")
+def list_graph_accounts(search: str = Query("", max_length=120), page: int = Query(1, ge=1),
+                        pageSize: int = Query(20, ge=1, le=100)):
+    return graph_accounts(search, page, pageSize)
+
+
+@app.get("/api/v1/graphs/accounts/{user_id}/network")
+def graph_account_network(user_id: UUID, limit: int = Query(50, ge=1, le=150),
+                          minRating: float = Query(4, ge=0.5, le=5)):
+    result = account_network(user_id, limit, minRating)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Cuenta no encontrada")
+    return result
+
+
+@app.get("/api/v1/graphs/accounts/{user_id}/genres")
+def graph_account_genres(user_id: UUID, genre: str | None = None, limit: int = Query(20, ge=0, le=100)):
+    result = account_genres(user_id, limit, engine, genre)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Cuenta no encontrada")
+    return result
+
+
+@app.get("/api/v1/graphs/movies/{movie_id}/network")
+def graph_movie_network(movie_id: int, type: str = Query("collaborative", pattern="^(collaborative|genre)$"),
+                        limit: int = Query(12, ge=0, le=30)):
+    result = movie_network(movie_id, type, limit, engine)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Película no encontrada")
+    return result
 
 
 def _user_movie_rows(table: str, user_id: UUID, extra_rating=False):

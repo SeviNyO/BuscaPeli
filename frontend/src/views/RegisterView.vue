@@ -23,7 +23,7 @@ async function register(){error.value='';if(!/^(?=.*[a-zA-Z])(?=.*\d).{8,}$/.tes
   <p v-if="error" class="error" role="alert">{{error}}</p>
   <button class="btn-primary" :disabled="loading">{{loading?'Creando cuenta…':'Registrarme'}}</button>
  </form>
- <div class="auth-foot"><p>¿Ya tienes una cuenta? <RouterLink to="/login">Inicia sesión</RouterLink></p></div>
+  <div class="auth-foot"><p>¿Ya tienes una cuenta? <RouterLink to="/login">Inicia sesión</RouterLink></p><p><RouterLink to="/graphs">Vista de grafos — explorar sin iniciar sesión</RouterLink></p></div>
 </AuthLayout>
 </template>
 

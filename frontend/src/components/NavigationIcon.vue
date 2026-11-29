@@ -15,6 +15,10 @@ defineProps({ name: { type: String, required: true } })
       <circle cx="12" cy="12" r="9" />
       <path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8 4.8-2.2Z" />
     </template>
+    <template v-else-if="name === 'graph'">
+      <circle cx="4" cy="12" r="2" /><circle cx="18" cy="5" r="2" /><circle cx="19" cy="19" r="2" />
+      <path d="m6 11 10-5M6 13l11 5M18 7v10" />
+    </template>
     <template v-else-if="name === 'lists'">
       <path d="M9 6h12M9 12h12M9 18h12" />
       <path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2" />

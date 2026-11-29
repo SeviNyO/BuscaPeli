@@ -23,6 +23,13 @@ Al primer inicio se importan los CSV originales de `csv/`: las 1.500 películas 
 - **Para ti** (`GET /api/v1/recommendations/me`): usa hasta cinco películas que la cuenta calificó con 4 o más; combina recomendaciones colaborativas y excluye las películas semilla. Si no hay ratings suficientes, ofrece populares.
 - **Colaborativa** (`GET /api/v1/recommendations/movies/{id}`): BFS recorre el grafo usuario–película; Kruskal y UFDS precalculan comunidades globales; Bellman-Ford calcula afinidad `5.5 - rating`; Merge Sort ordena por costo y el voraz retorna top-N.
 - **Por género** (`GET /api/v1/recommendations/movies/{id}/by-genre`): BFS explora película–género, Merge Sort prioriza géneros compartidos y rating promedio, y el voraz selecciona top-N.
+- **Tus géneros** (`GET /api/v1/recommendations/me/by-genre?genre=`): combina los géneros de todas las películas que la cuenta calificó con 4 o más, permite filtrar por un género y excluye las ya calificadas.
+
+## Vista de grafos
+
+La ruta pública `/graphs` está enlazada desde el inicio de sesión y el registro. Usa Sigma.js y Graphology en Vue para explorar todos los nodos de MovieLens y las cuentas registradas, buscar una cuenta de prueba por nombre y ver sus películas, otros espectadores conectados por películas compartidas y los géneros asociados. Los correos no se exponen. Los subgrafos se cargan bajo demanda mediante `/api/v1/graphs/overview`, `/api/v1/graphs/accounts`, `/api/v1/graphs/accounts/{id}/network`, `/api/v1/graphs/accounts/{id}/genres` y `/api/v1/graphs/movies/{id}/network`.
+
+El panorama de cada grafo usa una muestra pequeña de caminos reales para que las conexiones se distingan. El selector «Solo nodos conectados / Todos los nodos» permite ver únicamente los de la muestra o navegar todos los nodos ampliando y desplazando el lienzo. La búsqueda permite filtrar por categoría y localizar cualquier nodo. El subgrafo específico muestra sus relaciones reales; las aristas de cuentas registradas son una capa de exploración: el recomendador colaborativo sigue calculando sus comunidades y costos a partir de los ratings de MovieLens.
 
 Los algoritmos están en `backend/app/algorithms/`, separados de FastAPI y PostgreSQL. Se adaptaron a la estructura de listas de adyacencia de los notebooks del curso. Tags se persisten, pero no participan del recomendador.
 

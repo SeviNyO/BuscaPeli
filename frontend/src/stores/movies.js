@@ -10,6 +10,8 @@ const GENRE_ES = {
   Thriller: 'Suspenso', War: 'Guerra', Western: 'Western',
 }
 
+export const genreLabel = genre => GENRE_ES[genre] || genre
+
 export function mapMovie(movie) {
   if (!movie) return movie
   const genres = (movie.genres || []).map(genre => GENRE_ES[genre] || genre)
@@ -78,6 +80,10 @@ export const useMoviesStore = defineStore('movies', () => {
   async function fetchForMe() {
     const result = await run(() => movieApi.getPersonalizedRecommendations())
     return { ...result, items: result.items.map(item => mapMovie(item.movie ? { ...item.movie, ...item } : item)) }
+  }
+  async function fetchGenresForMe(genre = '') {
+    const result = await run(() => movieApi.getPersonalizedGenreRecommendations(genre))
+    return { ...result, items: result.items.map(item => mapMovie({ ...item.movie, ...item })) }
   }
   async function loadSession() {
     if (sessionLoaded.value) return authenticated.value ? user.value : null
@@ -178,6 +184,6 @@ export const useMoviesStore = defineStore('movies', () => {
   }
 
   return { username, user, authenticated, sessionLoaded, catalog, favorites, watchlist, ratedMovies, ratings, tags, savedIds, watchIds, loading, error,
-    fetchMovies, fetchPopular, fetchTopRated, fetchMovie, fetchRecommendations, fetchForMe, loadSession,
+    fetchMovies, fetchPopular, fetchTopRated, fetchMovie, fetchRecommendations, fetchForMe, fetchGenresForMe, loadSession,
     login, registerAccount, logout, rate, refreshRatedMovies, toggleSave, addTag, toggleWatch }
 })

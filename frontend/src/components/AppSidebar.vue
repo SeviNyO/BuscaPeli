@@ -26,6 +26,11 @@ const navigation = [
     icon: 'discover'
   },
   {
+    label: 'Vista de grafos',
+    path: '/graphs',
+    icon: 'graph'
+  },
+  {
     label: 'Mis listas',
     path: '/app/lists',
     icon: 'lists'
