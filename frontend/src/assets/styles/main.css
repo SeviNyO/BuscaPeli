@@ -3,14 +3,17 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
-  --color-bg-app: #101116;
-  --color-bg-surface: #1b1d25;
-  --color-border-default: #2b2e3a;
+  --color-bg-app: #111217;
+  --color-bg-sidebar: #101116;
+  --color-bg-surface: #1b1c24;
+  --color-bg-card: #20212a;
+  --color-border-default: #2c2d36;
   --color-brand-primary: #e50914;
-  --color-text-primary: #f5f5f5;
-  --color-text-secondary: #a5a5b1;
-  --color-text-muted: #6f7282;
-  --color-star: #f5c518;
+  --color-brand-hover: #ff2636;
+  --color-text-primary: #f5f5f7;
+  --color-text-secondary: #a1a1aa;
+  --color-text-muted: #a1a1aa;
+  --color-star: #f5c542;
 }
 
 * {
@@ -22,8 +25,8 @@ body {
   font-family: 'Inter', sans-serif;
   background: var(--color-bg-app);
   color: var(--color-text-primary);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 16px;
+  line-height: 1.55;
   color-scheme: dark;
 }
 
@@ -33,6 +36,10 @@ button, input, select {
 
 button {
   cursor: pointer;
+}
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--color-brand-hover);
+  outline-offset: 3px;
 }
 
 a {
@@ -69,6 +76,7 @@ h3 {
   padding: 0 24px;
   font-weight: 600;
 }
+.btn-primary:hover { background: var(--color-brand-hover); }
 
 .btn-secondary {
   background: var(--color-bg-surface);
@@ -105,4 +113,9 @@ button:disabled {
 
 .text-secondary {
   color: var(--color-text-secondary);
+}
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.empty-panel { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 18px; min-height: 140px; padding: 28px; border: 1px dashed var(--color-border-default); border-radius: 14px; color: var(--color-text-secondary); text-align: center; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }

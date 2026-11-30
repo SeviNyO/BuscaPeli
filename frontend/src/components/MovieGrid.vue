@@ -32,12 +32,17 @@ defineProps({
   savedIds: {
     type: Array,
     default: () => []
-  }
+  },
+  explanation: { type: Function, default: null },
+  details: { type: Function, default: null },
+  hideEmpty: { type: Boolean, default: false },
+  rateable: { type: Boolean, default: false },
+  ratings: { type: Object, default: () => ({}) },
 })
 
 const emit = defineEmits([
   'view-more',
-  'save'
+  'save', 'rate'
 ])
 
 function movieId(movie) {
@@ -78,14 +83,19 @@ function movieId(movie) {
         v-for="movie in movies"
         :key="movieId(movie)"
         :movie="movie"
+        :explanation="explanation?.(movie) || ''"
+        :details="details?.(movie) || ''"
         :size="size"
         :saved="savedIds.includes(movieId(movie))"
+        :rateable="rateable"
+        :user-rating="Number(ratings[movieId(movie)] || 0)"
         @save="emit('save', $event)"
+        @rate="emit('rate', movieId(movie), $event)"
       />
     </div>
 
     <p
-      v-else
+      v-else-if="!hideEmpty"
       class="empty-state"
     >
       No se encontraron películas.
@@ -141,12 +151,8 @@ function movieId(movie) {
 
 .movie-grid {
   display: grid;
-
-  grid-template-columns:
-    repeat(var(--columns), minmax(0, var(--card-width)));
-
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
   gap: 28px 18px;
-  justify-content: space-between;
 }
 
 .empty-state {
@@ -155,12 +161,13 @@ function movieId(movie) {
   color: var(--color-text-secondary);
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 1300px) {
   .movie-grid {
-    grid-template-columns:
-      repeat(auto-fill, minmax(min(100%, var(--card-width)), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
   }
 }
+@media (max-width: 1050px) { .movie-grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }
+@media (max-width: 850px) { .movie-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
 
 @media (max-width: 600px) {
   .movie-grid {

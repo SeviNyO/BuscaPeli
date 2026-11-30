@@ -60,16 +60,6 @@ def get_movie(movie_id: int) -> dict | None:
     return movie_row(row) if row else None
 
 
-def levenshtein(first: str, second: str) -> int:
-    previous = list(range(len(second) + 1))
-    for i, char_a in enumerate(first, 1):
-        current = [i]
-        for j, char_b in enumerate(second, 1):
-            current.append(min(current[-1] + 1, previous[j] + 1, previous[j - 1] + (char_a != char_b)))
-        previous = current
-    return previous[-1]
-
-
 def search_movies(search=None, genre=None, sort="title", page=1, page_size=20, min_ratings=1, year=None):
     movies = all_movies()
     selected_genre = GENRES_EN.get(normalize(genre or ""), genre or "")
@@ -78,12 +68,6 @@ def search_movies(search=None, genre=None, sort="title", page=1, page_size=20, m
                (year is None or movie["year"] == year)]
     query = normalize(search or "")
     direct = [movie for movie in results if not query or query in normalize(movie["title"])]
-    suggested = False
-    if query and not direct and len(query) >= 4:
-        threshold = max(1, len(query) // 5)
-        close = [(levenshtein(query, normalize(re.sub(r"\s*\(\d{4}\)$", "", m["title"]))), m) for m in results]
-        direct = [movie for distance, movie in sorted(close, key=lambda pair: (pair[0], pair[1]["title"].casefold())) if distance <= threshold][:10]
-        suggested = bool(direct)
     if sort == "popular":
         direct.sort(key=lambda movie: (-movie["rating_count"], movie["title"].casefold()))
     elif sort == "top_rated":
@@ -93,4 +77,4 @@ def search_movies(search=None, genre=None, sort="title", page=1, page_size=20, m
         direct.sort(key=lambda movie: movie["title"].casefold())
     start = (page - 1) * page_size
     return {"items": direct[start:start + page_size], "page": page, "page_size": page_size,
-            "total": len(direct), "suggested": suggested}
+             "total": len(direct), "suggested": False}

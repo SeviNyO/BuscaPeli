@@ -7,6 +7,7 @@ import { useMoviesStore } from '../stores/movies'
 
 import AppSidebar from '../components/AppSidebar.vue'
 import AppHeader from '../components/AppHeader.vue'
+import AppFooter from '../components/AppFooter.vue'
 import NavigationIcon from '../components/NavigationIcon.vue'
 
 const router = useRouter()
@@ -44,7 +45,7 @@ async function handleLogout() {
       class="sidebar-container"
       :class="{ 'sidebar-open': sidebarOpen }"
     >
-      <AppSidebar @logout="handleLogout" />
+        <AppSidebar @navigate="closeSidebar" />
     </div>
 
     <div class="main-container">
@@ -61,13 +62,24 @@ async function handleLogout() {
           <NavigationIcon name="menu" class="menu-icon" />
         </button>
 
-        <AppHeader :username="username" @profile="router.push('/app/profile')" />
+        <AppHeader :username="username" @logout="handleLogout" />
 
       </div>
 
       <main class="main-content">
         <RouterView />
+        <AppFooter />
       </main>
+      <nav class="bottom-nav" aria-label="Navegación principal">
+        <RouterLink v-for="item in [
+          { to:'/app/home', icon:'home', label:'Inicio' },
+          { to:'/app/discover', icon:'discover', label:'Descubrir' },
+          { to:'/app/recommended', icon:'sparkles', label:'Para ti' },
+          { to:'/app/lists', icon:'bookmark', label:'Mis listas' }
+        ]" :key="item.to" :to="item.to" class="bottom-link">
+          <NavigationIcon :name="item.icon" class="menu-icon" />{{item.label}}
+        </RouterLink>
+      </nav>
 
     </div>
 
@@ -154,6 +166,7 @@ async function handleLogout() {
   color: var(--color-text-primary);
   font-size: 22px;
 }
+.bottom-nav { display: none; }
 .menu-icon { width:22px; height:22px; }
 
 .mobile-overlay {
@@ -202,7 +215,11 @@ async function handleLogout() {
 
 @media (max-width: 600px) {
   .main-content {
-    padding: 20px 16px 32px;
+    padding: 20px 16px 96px;
   }
+  .sidebar-container, .menu-toggle, .mobile-overlay { display: none !important; }
+  .bottom-nav { position: fixed; z-index: 35; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--color-bg-sidebar); border-top: 1px solid var(--color-border-default); padding-bottom: env(safe-area-inset-bottom); }
+  .bottom-link { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 3px; min-height: 64px; font-size: 11px; color: var(--color-text-secondary); }
+  .bottom-link.router-link-active { color: var(--color-text-primary); border-top: 2px solid var(--color-brand-primary); }
 }
 </style>

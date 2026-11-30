@@ -10,7 +10,6 @@ import HomeView from '../views/HomeView.vue'
 import RecommendedView from '../views/RecommendedView.vue'
 import DiscoverView from '../views/DiscoverView.vue'
 import MovieDetailView from '../views/MovieDetailView.vue'
-import MovieRecommendationsView from '../views/MovieRecommendationsView.vue'
 import MyListsView from '../views/MyListsView.vue'
 import ProfileView from '../views/ProfileView.vue'
 import { useMoviesStore } from '../stores/movies'
@@ -36,6 +35,11 @@ const router = createRouter({
     {
       path: '/graphs',
       name: 'graphs',
+      component: () => import('../views/LabView.vue')
+    },
+    {
+      path: '/graphs/legacy',
+      name: 'legacy-graphs',
       component: () => import('../views/GraphView.vue')
     },
     {
@@ -75,7 +79,7 @@ const router = createRouter({
         {
           path: 'movies/:id/recommendations',
           name: 'movie-recommendations',
-          component: MovieRecommendationsView
+          redirect: to => ({ name: 'movie-detail', params: { id: to.params.id } })
         },
         {
           path: 'lists',

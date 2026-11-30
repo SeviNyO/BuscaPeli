@@ -19,6 +19,21 @@ class AlgorithmTests(unittest.TestCase):
         self.assertEqual(distances[("movie", 2)], 2)
         self.assertEqual(parents[("movie", 2)], ("user", 5))
 
+    def test_bfs_can_restrict_allowed_users_without_touching_weights(self):
+        graph = Graph()
+        graph.add_edge(("movie", 1), ("user", "A"), 0.5, True)
+        graph.add_edge(("movie", 1), ("user", "B"), 0.5, True)
+        graph.add_edge(("user", "A"), ("movie", 2), 0.5, True)
+        graph.add_edge(("user", "B"), ("movie", 3), 0.5, True)
+        distances, _ = bfs(
+            graph, ("movie", 1), 2,
+            edge_filter=lambda weight: True,
+            vertex_filter=lambda node: node[0] == "movie" or node[1] == "A")
+        self.assertIn(("user", "A"), distances)
+        self.assertIn(("movie", 2), distances)
+        self.assertNotIn(("user", "B"), distances)
+        self.assertNotIn(("movie", 3), distances)
+
     def test_ufds_path_compression_union_by_rank(self):
         sets = UFDS(4)
         self.assertTrue(sets.union(0, 1))
@@ -46,14 +61,16 @@ class AlgorithmTests(unittest.TestCase):
         self.assertEqual(ranked, [1, 2, 4, 5])
         self.assertEqual(greedy_top_n(ranked, 2), [1, 2])
 
-    def test_spanish_genre_mapping_and_fuzzy_title_search(self):
+    def test_spanish_genre_mapping_and_exact_partial_title_search(self):
         self.assertEqual(GENRES_EN[normalize("Ciencia ficción")], "Sci-Fi")
         dataset = [{"movie_id": 1, "title": "Titanic (1997)", "genres": ["Drama", "Romance"],
                     "average_rating": 4.5, "rating_count": 100, "tmdb_id": 597, "imdb_id": "0120338"}]
         with patch("app.movies.all_movies", return_value=dataset):
             result = search_movies(search="titanik", genre="Todos")
-        self.assertTrue(result["suggested"])
-        self.assertEqual(result["items"][0]["movie_id"], 1)
+            partial = search_movies(search="TITAN", genre="Todos")
+        self.assertFalse(result["suggested"])
+        self.assertEqual(result["items"], [])
+        self.assertEqual(partial["items"][0]["movie_id"], 1)
 
 
 if __name__ == "__main__":

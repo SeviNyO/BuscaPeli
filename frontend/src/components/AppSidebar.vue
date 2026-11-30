@@ -7,18 +7,13 @@ import NavigationIcon from './NavigationIcon.vue'
 const route = useRoute()
 const router = useRouter()
 
-const emit = defineEmits(['logout'])
+const emit = defineEmits(['navigate'])
 
 const navigation = [
   {
-    label: 'Home',
+    label: 'Inicio',
     path: '/app/home',
     icon: 'home'
-  },
-  {
-    label: 'Recomendadas',
-    path: '/app/recommended',
-    icon: 'recommended'
   },
   {
     label: 'Descubrir',
@@ -26,19 +21,14 @@ const navigation = [
     icon: 'discover'
   },
   {
-    label: 'Vista de grafos',
-    path: '/graphs',
-    icon: 'graph'
+    label: 'Para ti',
+    path: '/app/recommended',
+    icon: 'sparkles'
   },
   {
     label: 'Mis listas',
     path: '/app/lists',
     icon: 'lists'
-  },
-  {
-    label: 'Mi perfil',
-    path: '/app/profile',
-    icon: 'profile'
   }
 ]
 
@@ -49,11 +39,7 @@ function isActive(path) {
 
 function navigate(item) {
   router.push(item.path)
-}
-
-function logout() {
-  emit('logout')
-  router.push('/login')
+  emit('navigate')
 }
 </script>
 
@@ -81,15 +67,11 @@ function logout() {
 
     <div class="spacer"></div>
 
-    <button
-      type="button"
-      class="logout"
-      @click="logout"
-    >
-      <NavigationIcon name="logout" class="nav-icon" />
-
-      <span>Cerrar sesión</span>
-    </button>
+    <nav class="navigation secondary-nav" aria-label="Navegación secundaria">
+      <button type="button" class="nav-item" :class="{active:route.path==='/graphs'}" @click="navigate({path:'/graphs'})">
+        <NavigationIcon name="graph" class="nav-icon" /><span>Laboratorio de algoritmos</span>
+      </button>
+    </nav>
   </aside>
 </template>
 
@@ -108,7 +90,7 @@ function logout() {
 
   padding: 28px 16px 24px;
 
-  background: var(--color-bg-app);
+  background: var(--color-bg-sidebar);
   border-right: 1px solid var(--color-border-default);
 
   overflow-y: auto;
@@ -125,8 +107,7 @@ function logout() {
   gap: 6px;
 }
 
-.nav-item,
-.logout {
+.nav-item {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -155,7 +136,8 @@ function logout() {
 }
 
 .nav-item.active {
-  background: var(--color-brand-primary);
+  background: #42171d;
+  border-left: 3px solid var(--color-brand-primary);
   color: var(--color-text-primary);
 }
 
@@ -170,12 +152,5 @@ function logout() {
   flex: 1;
 }
 
-.logout {
-  color: var(--color-text-muted);
-}
-
-.logout:hover {
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-}
+.secondary-nav { border-top: 1px solid var(--color-border-default); padding-top: 16px; }
 </style>

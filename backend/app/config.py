@@ -18,6 +18,8 @@ class Settings:
     min_recommendation_rating: float = float(os.getenv("MIN_RECOMMENDATION_RATING", "4.0"))
     min_common_movies: int = int(os.getenv("MIN_COMMON_MOVIES", "2"))
     target_communities: int = int(os.getenv("TARGET_COMMUNITIES", "20"))
+    min_internal_common: int = int(os.getenv("MIN_INTERNAL_COMMON", "3"))
+    min_shared_genres: int = int(os.getenv("MIN_SHARED_GENRES", "2"))
     tmdb_api_key: str = os.getenv("TMDB_API_KEY", "")
     session_secret: str = os.getenv("SESSION_SECRET") or hashlib.sha256(
         f"buscapeli-session:{os.getenv('DATABASE_URL', '')}:{os.getenv('DATABASE_PASSWORD', os.getenv('POSTGRES_PASSWORD', 'buscapeli'))}".encode()

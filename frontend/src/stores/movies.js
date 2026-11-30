@@ -12,6 +12,11 @@ const GENRE_ES = {
 
 export const genreLabel = genre => GENRE_ES[genre] || genre
 
+export function formatRating(value) {
+  const rating = Number(value)
+  return Number.isFinite(rating) && rating > 0 ? rating.toFixed(1) : '—'
+}
+
 export function mapMovie(movie) {
   if (!movie) return movie
   const genres = (movie.genres || []).map(genre => GENRE_ES[genre] || genre)
@@ -73,8 +78,11 @@ export const useMoviesStore = defineStore('movies', () => {
     const result = await run(() => movieApi.getMovieDetails(id))
     return { ...mapMovie(result.movie), ...result, movie: mapMovie(result.movie) }
   }
-  async function fetchRecommendations(id, kind = 'collaborative') {
-    const result = await run(() => kind === 'genre' ? movieApi.getGenreRecommendations(id) : movieApi.getCollaborativeRecommendations(id))
+  async function fetchRecommendations(id, kind = 'collaborative', keywordId = null) {
+    const result = await run(() => kind === 'genre' ? movieApi.getGenreRecommendations(id)
+      : kind === 'keyword' ? movieApi.getKeywordRecommendations(id, keywordId)
+        : kind === 'community' ? movieApi.getCommunityRecommendations(id)
+          : movieApi.getCollaborativeRecommendations(id))
     return { ...result, movie: mapMovie(result.movie), items: result.items.map(item => mapMovie(item.movie ? { ...item.movie, ...item } : item)) }
   }
   async function fetchForMe() {

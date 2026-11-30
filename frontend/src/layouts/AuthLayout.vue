@@ -1,5 +1,7 @@
 
 <script setup>
+import AppFooter from '../components/AppFooter.vue'
+
 defineProps({
   showCollage: {
     type: Boolean,
@@ -76,6 +78,8 @@ const columns = Array.from({ length: 7 }, (_, column) => ({
       <slot />
     </div>
 
+    <AppFooter class="auth-footer" />
+
   </main>
 </template>
 
@@ -85,6 +89,7 @@ const columns = Array.from({ length: 7 }, (_, column) => ({
   isolation: isolate;
 
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
 
@@ -92,9 +97,17 @@ const columns = Array.from({ length: 7 }, (_, column) => ({
   min-height: 100vh;
   min-height: 100dvh;
 
-  padding: 32px 20px;
+  padding: 32px 20px 16px;
 
   background: var(--color-bg-app);
+}
+
+
+.auth-footer {
+  max-width: 1200px;
+  margin-top: 28px;
+  text-align: center;
+  flex-shrink: 0;
 }
 
 

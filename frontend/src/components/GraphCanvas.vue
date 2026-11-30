@@ -9,14 +9,17 @@ const props = defineProps({
   height: { type: String, default: '600px' },
   layout: { type: String, default: 'overview' },
   focusId: { type: String, default: '' },
+  activeEdge: { type: Object, default: null },
+  pathEdges: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['select'])
+const emit = defineEmits(['select', 'select-edge'])
 const container = ref(null)
 let renderer
 let graph
 let neighbors = new Set()
 
-const colors = { movie: '#f05a65', account: '#f5c518', 'dataset-user': '#68b6ff', genre: '#69dbab' }
+const colors = { movie: '#f05a65', account: '#f5c518', 'dataset-user': '#68b6ff',
+  genre: '#b58aff', keyword: '#63d9cf' }
 
 function laneFor(node, firstMovie, firstAccount) {
   if (props.layout === 'account-recommendations') return node.layer ?? 0
@@ -80,7 +83,7 @@ function render() {
         labelBackgroundColor: '#1d2637',
         labelBackgroundPadding: 3,
         labelPosition: lane === lastLane ? 'left' : 'right',
-        color: node.recommended ? '#69dbab' : node.seed ? '#ffc16e' : colors[node.type] || '#ffffff',
+        color: node.source ? '#e50914' : node.recommended ? '#69dbab' : node.seed ? '#ffc16e' : colors[node.type] || '#ffffff',
         size: node.recommended || node.id === firstAccount || node.id === firstMovie ? 9 : 6,
         details: node,
       })
@@ -91,6 +94,7 @@ function render() {
       graph.addEdgeWithKey(`edge-${index}`, edge.source, edge.target, {
         size: edge.rating ? 2 : 1.3,
         color: edge.origin === 'account' ? '#a98839' : '#56657c',
+        details: edge,
         opacity: props.layout === 'overview' ? 0.4 : 0.85,
       })
     }
@@ -106,11 +110,17 @@ function render() {
     }, edges: { ...DEFAULT_STYLES.edges, opacity: { attribute: 'opacity', defaultValue: 0.85 } } },
     nodeReducer: (node, data) => props.focusId && graph.hasNode(props.focusId) && !neighbors.has(node)
       ? { ...data, color: '#343b4c', labelVisibility: 'hidden' } : data,
-    edgeReducer: (edge, data) => props.focusId && graph.hasNode(props.focusId) && !graph.extremities(edge).includes(props.focusId)
+    edgeReducer: (edge, data) => props.activeEdge &&
+      [props.activeEdge.source, props.activeEdge.target].every(id => graph.extremities(edge).includes(id))
+      ? { ...data, color: '#f5c542', opacity: 1, size: 4 }
+      : props.pathEdges.some(path => path.every(id => graph.extremities(edge).includes(id)))
+      ? { ...data, color: '#69dbab', opacity: 1, size: 3 }
+      : props.focusId && graph.hasNode(props.focusId) && !graph.extremities(edge).includes(props.focusId)
       ? { ...data, visibility: 'hidden' }
       : props.focusId && graph.hasNode(props.focusId) ? { ...data, opacity: 1, size: 2.2 } : data,
   })
   renderer.on('clickNode', ({ node }) => emit('select', graph.getNodeAttribute(node, 'details')))
+  renderer.on('clickEdge', ({ edge }) => emit('select-edge', graph.getEdgeAttribute(edge, 'details')))
   if (dense) {
     // La vista «todos» empieza ampliada: el mapa completo sigue disponible al alejarse.
     const anchor = props.data.edges[0]?.source || props.data.nodes[0]?.id
@@ -126,6 +136,8 @@ watch(() => props.focusId, () => {
   if (!props.focusId) { neighbors = new Set(); renderer?.refresh() }
   else focus()
 })
+watch(() => props.activeEdge, () => renderer?.refresh())
+watch(() => props.pathEdges, () => renderer?.refresh())
 onBeforeUnmount(() => renderer?.kill())
 </script>
 

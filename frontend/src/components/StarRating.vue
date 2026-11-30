@@ -78,8 +78,8 @@ function previewRating(value) {
   align-items: center;
   justify-content: center;
 
-  width: 26px;
-  height: 26px;
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
 
   padding: 0;

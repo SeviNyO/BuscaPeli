@@ -12,7 +12,8 @@ def metadata(tmdb_id: int | None) -> dict:
         return empty
     try:
         response = httpx.get(f"https://api.themoviedb.org/3/movie/{tmdb_id}",
-                             params={"api_key": settings.tmdb_api_key, "append_to_response": "credits"}, timeout=8)
+                             params={"api_key": settings.tmdb_api_key, "language": "es-ES",
+                                     "append_to_response": "credits"}, timeout=8)
         response.raise_for_status()
         data = response.json()
         cast = [{"name": person.get("name", ""), "character": person.get("character", "")}

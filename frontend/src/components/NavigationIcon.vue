@@ -69,5 +69,8 @@ defineProps({ name: { type: String, required: true } })
       <circle cx="10.8" cy="10.8" r="6.8" />
       <path d="m16 16 4.5 4.5" />
     </template>
+    <template v-else-if="name === 'sparkles'">
+      <path d="m12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" />
+    </template>
   </svg>
 </template>

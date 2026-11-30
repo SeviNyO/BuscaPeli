@@ -42,7 +42,7 @@ onBeforeUnmount(() => observer?.disconnect())
 
 <template>
   <div ref="container">
-    <img v-if="poster" :src="poster" :alt="`Póster de ${movie.title}`" class="movie-poster-image" @error="failed = true" />
+    <img v-if="poster" :src="poster" :alt="`Póster de ${movie.title}`" class="movie-poster-image" loading="lazy" @error="failed = true" />
     <slot v-else name="fallback" />
     <slot />
   </div>

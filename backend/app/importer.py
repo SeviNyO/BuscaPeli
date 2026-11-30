@@ -14,6 +14,12 @@ def _read_csv(directory: Path, filename: str) -> list[dict[str, str]]:
         return list(csv.DictReader(source))
 
 
+def _insert_many(conn, query: str, rows: list[tuple]) -> None:
+    # psycopg expone executemany() en el cursor, no en la conexión.
+    with conn.cursor() as cursor:
+        cursor.executemany(query, rows)
+
+
 def import_movielens() -> dict[str, int]:
     directory = settings.dataset_dir.resolve()
     with connection() as conn:
@@ -43,18 +49,18 @@ def import_movielens() -> dict[str, int]:
             if movie.get("genres") and movie["genres"] != "(no genres listed)":
                 genre_rows.extend((int(movie_id), genre) for genre in movie["genres"].split("|"))
 
-        conn.executemany("INSERT INTO movies(movie_id,title,tmdb_id,imdb_id) VALUES (%s,%s,%s,%s)", movie_rows)
-        conn.executemany("INSERT INTO movie_genres(movie_id,genre) VALUES (%s,%s) ON CONFLICT DO NOTHING", genre_rows)
-        conn.executemany("INSERT INTO dataset_users(user_id) VALUES (%s) ON CONFLICT DO NOTHING", [(int(user),) for user in active_users])
+        _insert_many(conn, "INSERT INTO movies(movie_id,title,tmdb_id,imdb_id) VALUES (%s,%s,%s,%s)", movie_rows)
+        _insert_many(conn, "INSERT INTO movie_genres(movie_id,genre) VALUES (%s,%s) ON CONFLICT DO NOTHING", genre_rows)
+        _insert_many(conn, "INSERT INTO dataset_users(user_id) VALUES (%s) ON CONFLICT DO NOTHING", [(int(user),) for user in active_users])
         dataset_ratings = [
             (int(row["userId"]), int(row["movieId"]), float(row["rating"]), int(row["timestamp"]))
             for row in selected if row["userId"] in active_users
         ]
-        conn.executemany("INSERT INTO dataset_ratings(user_id,movie_id,rating,rated_at) VALUES (%s,%s,%s,%s)", dataset_ratings)
+        _insert_many(conn, "INSERT INTO dataset_ratings(user_id,movie_id,rating,rated_at) VALUES (%s,%s,%s,%s)", dataset_ratings)
         tag_rows = [
             (int(row["userId"]), int(row["movieId"]), row["tag"], int(row["timestamp"]))
             for row in _read_csv(directory, "tags.csv")
             if row["userId"] in active_users and row["movieId"] in popular_ids
         ]
-        conn.executemany("INSERT INTO dataset_tags(user_id,movie_id,tag,tagged_at) VALUES (%s,%s,%s,%s)", tag_rows)
+        _insert_many(conn, "INSERT INTO dataset_tags(user_id,movie_id,tag,tagged_at) VALUES (%s,%s,%s,%s)", tag_rows)
     return {"movies": len(movie_rows), "users": len(active_users), "ratings": len(dataset_ratings), "tags": len(tag_rows)}

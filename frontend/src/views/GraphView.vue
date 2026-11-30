@@ -1,12 +1,14 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import GraphCanvas from '../components/GraphCanvas.vue'
+import AppFooter from '../components/AppFooter.vue'
 import { graphOverview, graphAccounts, accountNetwork, accountRecommendationPaths, accountGenres, movieNetwork } from '../api/graphs'
-import { searchMovies } from '../api/movies'
-import { genreLabel, useMoviesStore } from '../stores/movies'
+import { getMovie, searchMovies } from '../api/movies'
+import { genreLabel, formatRating, useMoviesStore } from '../stores/movies'
 
 const router = useRouter()
+const route = useRoute()
 const store = useMoviesStore()
 const graphType = ref('user-movie')
 const overview = ref(null)
@@ -214,13 +216,20 @@ watch(detail, async result => {
   }
 })
 watch(globalSearch, () => { visibleNodes.value = 40 })
-onMounted(() => { loadOverview(); loadAccounts() })
+onMounted(async () => {
+  loadOverview(); loadAccounts()
+  if (route.query.movie && /^\d+$/.test(String(route.query.movie))) {
+    if (route.query.mode === 'genre') graphType.value = 'movie-genre'
+    try { chooseMovie(await getMovie(Number(route.query.movie))) }
+    catch { error.value = 'No se pudo abrir la película solicitada en el grafo.' }
+  }
+})
 </script>
 
 <template>
   <div class="graph-page">
     <header class="graph-header">
-      <div><h1>Vista de grafos</h1><p>Explora las conexiones reales de MovieLens, las cuentas de prueba y los géneros.</p></div>
+      <div><h1>Laboratorio de grafos</h1><p>Descubre cómo BuscaPeli relaciona películas, usuarios y géneros. El grafo película–temática todavía no tiene visualización interactiva.</p><p class="algorithm-note">Kruskal y UFDS forman comunidades · BFS descubre candidatos · Bellman-Ford calcula rutas · Merge Sort ordena · Greedy elige el Top-N.</p></div>
       <button class="btn-secondary" @click="router.push(store.authenticated ? '/app/home' : '/login')">Volver a BuscaPeli</button>
     </header>
     <div class="graph-tabs" role="group" aria-label="Tipo de grafo">
@@ -301,7 +310,7 @@ onMounted(() => { loadOverview(); loadAccounts() })
         <div v-if="showingRecommendationPaths" class="recommendation-explorer">
           <p v-if="detail.cold_start" class="graph-note">Esta cuenta necesita al menos una película con 4 o más para seguir el camino de una recomendación.</p>
           <template v-else><h3>Películas favoritas usadas por el algoritmo (máximo cinco)</h3>
-            <div class="seed-list"><span v-for="seed in detail.seeds" :key="seed.movie.movie_id">{{ seed.movie.title }} <strong>★ {{ seed.rating }}</strong></span></div>
+            <div class="seed-list"><span v-for="seed in detail.seeds" :key="seed.movie.movie_id">{{ seed.movie.title }} <strong>★ {{ formatRating(seed.rating) }}</strong></span></div>
             <h3>Elige una recomendación para ver el camino completo</h3>
             <p v-if="!detail.recommendations.length">No se encontraron recomendaciones colaborativas para estas películas.</p>
             <div class="recommendation-list"><button v-for="item in detail.recommendations" :key="item.movie_id" :class="{ active: selectedRecommendation?.movie_id === item.movie_id }" @click="selectedRecommendationId = item.movie_id; selectedNode = null">
@@ -329,13 +338,14 @@ onMounted(() => { loadOverview(); loadAccounts() })
           <button v-if="selectedNode.type === 'movie'" class="btn-secondary" @click="chooseMovie(selectedNode)">Explorar desde esta película</button>
           <button v-if="selectedNode.type === 'account' && selectedNode.id !== `account:${selectedAccount?.id}`" class="btn-secondary" @click="chooseAccount({ id: selectedNode.id.slice(8), name: selectedNode.label })">Explorar esta cuenta</button>
           <p>{{ currentNeighbors.length }} conexiones visibles:</p>
-          <div class="neighbor-list"><span v-for="item in currentNeighbors.slice(0, 50)" :key="item.node.id">{{ item.node.label }} <strong v-if="item.edge.rating">★ {{ item.edge.rating }} ({{ item.edge.origin }})</strong></span></div>
+          <div class="neighbor-list"><span v-for="item in currentNeighbors.slice(0, 50)" :key="item.node.id">{{ item.node.label }} <strong v-if="item.edge.rating">★ {{ formatRating(item.edge.rating) }} ({{ item.edge.origin }})</strong></span></div>
           <p v-if="currentNeighbors.length > 50">Se muestran las primeras 50 conexiones de este nodo.</p>
         </div>
       </template>
       <p v-else-if="!target">Elige una cuenta o película para construir su subgrafo.</p>
     </section>
-    <footer><span class="node-dot account"></span> Cuenta registrada <span class="node-dot dataset-user"></span> Usuario del CSV <span class="node-dot movie"></span> Película <span class="node-dot genre"></span> Género</footer>
+    <div class="graph-legend"><span class="node-dot account"></span> Cuenta registrada <span class="node-dot dataset-user"></span> Usuario del CSV <span class="node-dot movie"></span> Película <span class="node-dot genre"></span> Género</div>
+    <AppFooter />
   </div>
 </template>
 
@@ -400,6 +410,6 @@ onMounted(() => { loadOverview(); loadAccounts() })
 select { display:block; width:100%; margin-top:6px; background:#141722; border:1px solid var(--color-border-default); border-radius:10px; padding:12px; color:var(--color-text-primary); }
 .selection { background:#141722; padding:18px; border-radius:12px; margin-top:14px; }.selection button { margin:10px 0; }
 .neighbor-list span { border:1px solid var(--color-border-default); padding:6px 10px; border-radius:8px; }.neighbor-list strong { color:#f5c518; }
-.graph-error { color:#ff8080; } footer { display:flex; flex-wrap:wrap; align-items:center; gap:6px; color:var(--color-text-secondary); padding-bottom:24px; }
+.graph-error { color:#ff8080; } .graph-legend { display:flex; flex-wrap:wrap; align-items:center; gap:6px; color:var(--color-text-secondary); padding-bottom:24px; }
 @media(max-width:760px) { .graph-page { padding:18px; }.graph-header,.panel-heading,.detail-heading { align-items:flex-start; flex-direction:column; }.picker-grid { grid-template-columns:1fr; }.graph-panel { padding:16px; }.stats { white-space:normal; }.graph-controls .muted { margin:0; }.path-step { flex:1; min-width:130px; }.path-arrow { display:none; } }
 </style>

@@ -1,193 +1,52 @@
-
 <script setup>
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { onBeforeUnmount, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import NavigationIcon from './NavigationIcon.vue'
+import MovieSearch from './MovieSearch.vue'
 
-defineProps({
-  username: {
-    type: String,
-    default: 'paula'
-  }
-})
-
-const emit = defineEmits(['profile'])
-
-const router = useRouter()
-const search = ref('')
-
-function handleSearch() {
-  const query = search.value.trim()
-
-  if (!query) return
-
-  router.push({
-    path: '/app/discover',
-    query: { search: query }
-  })
-}
+defineProps({ username: { type: String, default: 'Usuario' } })
+const emit = defineEmits(['logout'])
+const route = useRoute()
+const menu = ref(false)
+const container = ref(null)
+function closeOutside(event) { if (!container.value?.contains(event.target)) menu.value = false }
+document.addEventListener('pointerdown', closeOutside)
+onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOutside))
 </script>
 
 <template>
   <header class="app-header">
-    <form
-      class="search-box"
-      role="search"
-      @submit.prevent="handleSearch"
-    >
-      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-        <circle cx="10.8" cy="10.8" r="6.8" />
-        <path d="m16 16 4.5 4.5" />
-      </svg>
-
-      <input
-        v-model="search"
-        type="search"
-        aria-label="Buscar películas"
-        placeholder="Buscar películas, actores o géneros…"
-      />
-    </form>
-
-    <div class="spacer"></div>
-
-    <button
-      class="profile-button"
-      type="button"
-      aria-label="Abrir mi perfil"
-      @click="emit('profile')"
-    >
-      <div class="avatar"><NavigationIcon name="profile" class="profile-icon" /></div>
-
-      <span class="username">
-        {{ username }}
-      </span>
-
-      <NavigationIcon name="chevron-down" class="chevron" />
-    </button>
+    <span v-if="route.path==='/app/home'" class="header-label">Inicio</span>
+    <MovieSearch v-else />
+    <div ref="container" class="account-wrap">
+      <button class="profile-button" type="button" aria-label="Abrir menú de cuenta"
+        aria-haspopup="menu" :aria-expanded="menu" @click="menu=!menu">
+        <span class="avatar"><NavigationIcon name="profile" /></span>
+        <span class="username">{{username}}</span>
+        <NavigationIcon name="chevron-down" class="chevron" />
+      </button>
+      <div v-if="menu" class="account-menu" role="menu">
+        <RouterLink to="/app/profile" role="menuitem" @click="menu=false"><NavigationIcon name="profile" />Mi perfil</RouterLink>
+        <RouterLink to="/graphs" role="menuitem" class="mobile-graph" @click="menu=false"><NavigationIcon name="graph" />Laboratorio de algoritmos</RouterLink>
+        <button role="menuitem" @click="menu=false;emit('logout')"><NavigationIcon name="logout" />Cerrar sesión</button>
+      </div>
+    </div>
   </header>
 </template>
 
 <style scoped>
-.app-header {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-
-  width: 100%;
-  height: 76px;
-  padding: 0 40px;
-
-  background: var(--color-bg-app);
-  border-bottom: 1px solid var(--color-border-default);
-}
-
-.search-box {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-
-  width: 520px;
-  height: 44px;
-  min-width: 0;
-  padding: 0 16px;
-
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border-default);
-  border-radius: 22px;
-}
-
-.search-box:focus-within {
-  border-color: var(--color-brand-primary);
-}
-
-.search-icon {
-  display: block;
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-}
-
-.search-box input {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  min-width: 0;
-
-  padding: 0;
-
-  border: none;
-  background: transparent;
-  outline: none;
-
-  color: var(--color-text-primary);
-  font-size: 14px;
-  line-height: 22px;
-}
-
-.search-box input::placeholder {
-  color: var(--color-text-muted);
-}
-
-.spacer {
-  flex: 1;
-}
-
-.profile-button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-
-  padding: 6px 14px 6px 6px;
-
-  border: none;
-  border-radius: 26px;
-  background: var(--color-bg-surface);
-
-  color: var(--color-text-primary);
-}
-
-.avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  width: 32px;
-  height: 32px;
-
-  background: var(--color-brand-primary);
-  border-radius: 50%;
-
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 22px;
-}
-.profile-icon { width: 20px; height: 20px; }
-
-.username {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 22px;
-}
-
-.chevron {
-  width: 16px;
-  height: 16px;
-}
-
-@media (max-width: 800px) {
-  .app-header {
-    padding: 0 16px;
-    gap: 10px;
-  }
-
-  .search-box {
-    flex: 1;
-  }
-
-  .spacer,
-  .username {
-    display: none;
-  }
-}
+.app-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 76px; padding: 0 40px; background: var(--color-bg-app); border-bottom: 1px solid var(--color-border-default); }
+.header-label { font-weight: 700; font-size: 15px; }
+.account-wrap { position: relative; margin-left: auto; flex: none; }
+.profile-button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px 4px 4px; background: var(--color-bg-surface); border: 1px solid var(--color-border-default); border-radius: 25px; color: var(--color-text-primary); }
+.avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--color-brand-primary); }
+.avatar svg { width: 19px; height: 19px; }
+.chevron { width: 16px; height: 16px; }
+.account-menu { position: absolute; z-index: 50; right: 0; top: calc(100% + 8px); width: 190px; padding: 8px; border-radius: 12px; background: var(--color-bg-card); border: 1px solid var(--color-border-default); box-shadow: 0 18px 42px #0009; }
+.account-menu a,.account-menu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px; border: 0; background: transparent; border-radius: 8px; color: var(--color-text-primary); text-align: left; }
+.account-menu a:hover,.account-menu button:hover { background: var(--color-bg-surface); }
+.account-menu svg { width: 18px; height: 18px; }
+.mobile-graph { display: none !important; }
+@media(max-width:800px) { .app-header { padding: 0 16px; } .username { display: none; } }
+@media(max-width:600px) { .mobile-graph { display: flex !important; } }
 </style>
