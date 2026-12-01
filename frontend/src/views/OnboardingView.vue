@@ -61,4 +61,14 @@ async function continueToHome(){
 .onboarding-search-icon { position:absolute; left:14px; top:16px; width:20px; height:20px; color:var(--color-text-secondary); pointer-events:none; }
 .onboarding-search input { padding-left:44px; }
 .empty-poster-icon { display:block; width:28px; height:28px; margin:0 auto 8px; }
+.onboarding-item { min-width:0; text-align:center; }
+.onboarding-item strong { max-width:100%; overflow-wrap:anywhere; }
+.onboarding-item :deep(.star-rating) {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:2px;
+  width:100%;
+}
+.onboarding-item :deep(.star-button) { width:100%; min-width:0; height:36px; padding:0; }
+.onboarding-item :deep(.star-icon) { width:min(24px,100%); height:24px; }
 </style>
