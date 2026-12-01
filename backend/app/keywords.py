@@ -78,6 +78,14 @@ class KeywordIndex:
                 })
         if trace is not None:
             trace.stage = "keyword_sort"
+            trace.record("merge_sort", "input",
+                         {"movie_ids": [item["movie"]["movie_id"] for item in ranked[:12]],
+                          "preview": [{"movie_id": item["movie"]["movie_id"],
+                                       "title": item["movie"]["title"],
+                                       "values": [item["keyword_score"], item["movie"]["rating_count"],
+                                                  item["movie"]["average_rating"]]}
+                                      for item in ranked[:12]],
+                          "total": len(ranked)})
         ranked = merge_sort(ranked, key=lambda item: (
             -item["keyword_score"], -item["movie"]["rating_count"],
             -item["movie"]["average_rating"], item["movie"]["title"].casefold(),

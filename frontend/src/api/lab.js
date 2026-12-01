@@ -9,3 +9,5 @@ export const labGraph = (kind, mode, movieId) =>
   })}`)
 export const labRun = payload =>
   api('/lab/run', { method: 'POST', body: JSON.stringify(payload) })
+export const labLayout = payload =>
+  api('/lab/layout', { method: 'POST', body: JSON.stringify(payload) })

@@ -26,17 +26,22 @@ def bellman_ford(graph, source, allowed=None, edge_filter=lambda weight: True, w
                                   "from_distance": distances[start], "old_distance": distances[end],
                                   "proposed": distances[start] + weight, "pass": index + 1})
                 if end in vertices and edge_filter(weight) and distances[start] + weight < distances[end]:
+                    old_distance = distances[end]
                     distances[end] = distances[start] + weight
                     predecessors[end] = start
                     changed = True
                     if trace is not None:
                         trace.record("bellman_ford", "relaxation_success",
-                                     {"from": start, "to": end, "weight": weight,
-                                      "new_distance": distances[end], "pass": index + 1},
+                                      {"from": start, "to": end, "weight": weight,
+                                       "old_distance": old_distance, "new_distance": distances[end],
+                                       "from_distance": distances[start],
+                                       "pass": index + 1},
                                      {"distances": dict(distances), "predecessors": dict(predecessors)})
                 elif trace is not None and end in vertices and edge_filter(weight):
                     trace.record("bellman_ford", "relaxation_rejected",
-                                 {"from": start, "to": end, "weight": weight, "pass": index + 1})
+                                  {"from": start, "to": end, "weight": weight, "pass": index + 1,
+                                   "from_distance": distances[start], "old_distance": distances[end],
+                                   "proposed": distances[start] + weight})
         if trace is not None:
             trace.record("bellman_ford", "end_pass", {"pass": index + 1, "changed": changed})
         if not changed:

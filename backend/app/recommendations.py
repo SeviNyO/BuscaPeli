@@ -92,6 +92,9 @@ class RecommendationEngine:
         edges = [Edge(("user", first), ("user", second), 1 / shared)
                  for (first, second), shared in common_movies.items() if shared >= min_common]
         self.similarity_edges = len(edges)
+        if trace is not None:
+            self.edge_order_by_pair = {
+                (edge.start[1], edge.end[1]): index for index, edge in enumerate(edges)}
 
         # Kruskal con restricción de similitud interna. UFDS evita ciclos y
         # members_by_root permite consultar integrantes sin recorrer todo el dataset.
@@ -120,9 +123,31 @@ class RecommendationEngine:
                 rejected_internal += 1
                 if trace is not None:
                     trace.record("kruskal", "similarity_rejected",
-                                 {"from": edge.start, "to": edge.end, "minimum": min_internal_common})
+                                  {"from": edge.start, "to": edge.end, "weight": edge.weight,
+                                   "common": round(1 / edge.weight), "components": sets.components,
+                                   "roots": [root_a, root_b],
+                                   "group_a": sorted(group_a)[:10], "group_b": sorted(group_b)[:10],
+                                   "members_a": sorted(group_a), "members_b": sorted(group_b),
+                                   "minimum": min_internal_common})
                 continue
+            previous = {
+                "parent": [sets.parent[edge.start], sets.parent[edge.end]],
+                "rank": [sets.rank[root_a], sets.rank[root_b]],
+            } if trace is not None else None
             sets.union(edge.start, edge.end)
+            if trace is not None:
+                trace.record("kruskal", "union_decision", {
+                    "from": edge.start, "to": edge.end,
+                    "weight": edge.weight, "common": round(1 / edge.weight),
+                    "original_index": self.edge_order_by_pair.get((edge.start[1], edge.end[1])),
+                    "roots_before": [root_a, root_b],
+                    "parents_before": previous["parent"],
+                    "ranks_before": previous["rank"],
+                    "parents_after": [sets.parent[edge.start], sets.parent[edge.end]],
+                    "root_after": sets.find(edge.start),
+                    "rank_after": sets.rank[sets.find(edge.start)],
+                    "components": sets.components,
+                })
             accepted.append(edge)
             new_root = sets.find(edge.start)
             merged = group_a | group_b
@@ -150,7 +175,7 @@ class RecommendationEngine:
                                 for community_id, group in enumerate(ordered)}
         return community_by_user, members_by_community
 
-    def _select_dominant_community(self, seed_users, seed_movie):
+    def _select_dominant_community(self, seed_users, seed_movie, trace=None):
         """Comunidad con mayor suma de ratings positivos hacia la película semilla."""
         support = defaultdict(float)
         fan_count = defaultdict(int)
@@ -165,6 +190,11 @@ class RecommendationEngine:
             fan_count[community_id] += 1
         if not support:
             return None
+        if trace is not None:
+            trace.record("collaborative", "community_support",
+                         {"communities": [{"id": community_id, "rating_sum": round(total, 2),
+                                           "fans": fan_count[community_id]}
+                                          for community_id, total in sorted(support.items())]})
         return min(support, key=lambda community_id: (
             -support[community_id], -fan_count[community_id], community_id))
 
@@ -230,12 +260,13 @@ class RecommendationEngine:
                 seed, f"Ningún usuario del dataset calificó esta película con {threshold} estrellas o más.")
 
         communities_reached = {self.community_by_user[user_id]
-                               for user_id in seed_users if user_id in self.community_by_user}
+                                for user_id in seed_users if user_id in self.community_by_user}
 
         # 2. Comunidad dominante y peers.
-        community_id = self._select_dominant_community(seed_users, movie_id)
         if trace is not None:
             trace.stage = "community_selection"
+        community_id = self._select_dominant_community(seed_users, movie_id, trace)
+        if trace is not None:
             trace.record("collaborative", "select_community",
                          {"community_id": community_id, "fans": sorted(seed_users),
                           "criterion": "sum_ratings"})
@@ -253,7 +284,9 @@ class RecommendationEngine:
         if trace is not None:
             trace.stage = "restricted_bfs"
             trace.record("collaborative", "filter_candidates",
-                         {"selected_fans": sorted(selected_fans), "peers": len(peers)})
+                         {"selected_fans": sorted(selected_fans), "peers": len(peers),
+                          "peers_sample": sorted(peers)[:12],
+                          "excluded_fans": sorted(seed_users - selected_fans)[:12]})
         distances, _ = bfs(self.user_movie, start, 2, allowed_edge, allowed_vertex, trace=trace)
         collaborative_candidates = {node[1] for node, depth in distances.items()
                                     if node[0] == "movie" and depth == 2 and node[1] != movie_id}
@@ -274,7 +307,21 @@ class RecommendationEngine:
             trace.stage = "candidate_filter"
             trace.record("collaborative", "filter_candidates",
                          {"collaborative": len(collaborative_candidates),
-                          "final": len(final_candidates), "genre_filter": filter_genres})
+                          "final": len(final_candidates), "genre_filter": filter_genres,
+                          "genre_candidates": len(genre_candidates),
+                          "minimum_shared": minimum_shared,
+                          "accepted_sample": sorted(final_candidates)[:10],
+                          "rejected_sample": sorted(collaborative_candidates - final_candidates)[:10],
+                          "accepted_details": [
+                              {"movie_id": candidate, "shared": sorted(shared_by_movie.get(candidate, set()))}
+                              for candidate in sorted(final_candidates)[:5]],
+                          "rejected_details": [
+                              {"movie_id": candidate,
+                               "shared": sorted(seed_genres &
+                                                (self.genres_by_movie.get(candidate, set()) - {"IMAX"})),
+                               "in_genre_graph": candidate in genre_candidates}
+                              for candidate in sorted(collaborative_candidates - final_candidates)[:5]]
+                          if filter_genres else []})
 
         if not final_candidates:
             return self._empty_response(
@@ -292,6 +339,8 @@ class RecommendationEngine:
         costs, predecessors = bellman_ford(
             subgraph, start, set(subgraph.get_all_vertices()), allowed_edge,
             with_predecessors=True, trace=trace)
+        if trace is not None:
+            trace.affinity_distances = costs
 
         # 6. Votos de los peers de la comunidad dominante.
         peer_ratings = (fetch_all(
@@ -302,13 +351,18 @@ class RecommendationEngine:
                 row["user_id"] in peers and row["movie_id"] in final_candidates
                 and float(row["rating"]) >= threshold])
         by_candidate = defaultdict(list)
+        voters_by_candidate = defaultdict(list) if trace is not None else None
         for row in peer_ratings:
             by_candidate[row["movie_id"]].append(float(row["rating"]))
+            if voters_by_candidate is not None:
+                voters_by_candidate[row["movie_id"]].append(row["user_id"])
         if trace is not None:
             trace.stage = "votes"
             for candidate in sorted(final_candidates):
                 trace.record("collaborative", "count_votes",
-                             {"movie_id": candidate, "votes": len(by_candidate[candidate])})
+                             {"movie_id": candidate, "votes": len(by_candidate[candidate]),
+                              "voter_sample": sorted(voters_by_candidate[candidate])[:3],
+                              "affinity_cost": costs.get(("movie", candidate), inf)})
 
         movies = movies if movies is not None else {movie["movie_id"]: movie for movie in all_movies()}
         results = []
@@ -338,6 +392,13 @@ class RecommendationEngine:
 
         if trace is not None:
             trace.stage = "community_sort"
+            trace.record("merge_sort", "input",
+                         {"movie_ids": [item["movie"]["movie_id"] for item in results[:12]],
+                          "preview": [{"movie_id": item["movie"]["movie_id"],
+                                       "title": item["movie"]["title"],
+                                       "values": [item["affinity_cost"], item["recommended_by_users"]]}
+                                      for item in results[:12]],
+                          "total": len(results)})
         ranked = merge_sort(results, key=lambda item: (
             item["affinity_cost"], -item["recommended_by_users"],
             item["movie"]["title"].casefold()), trace=trace)
@@ -349,6 +410,9 @@ class RecommendationEngine:
         for item in selected:
             item["affinity_path"] = shortest_path(
                 predecessors, start, ("movie", item["movie"]["movie_id"]))
+        if trace is not None and selected:
+            trace.path_costs = [costs[tuple(vertex)]
+                                for vertex in selected[0]["affinity_path"]]
 
         return {
             "movie": seed,
@@ -405,6 +469,14 @@ class RecommendationEngine:
                 results.append({"movie": candidate, "shared_genres": shared, "reason": "same_genre"})
         if trace is not None:
             trace.stage = "genre_sort"
+            trace.record("merge_sort", "input",
+                         {"movie_ids": [item["movie"]["movie_id"] for item in results[:12]],
+                          "preview": [{"movie_id": item["movie"]["movie_id"],
+                                       "title": item["movie"]["title"],
+                                       "values": [len(item["shared_genres"]),
+                                                  item["movie"]["average_rating"]]}
+                                      for item in results[:12]],
+                          "total": len(results)})
         ranked = merge_sort(results, key=lambda item: (-len(item["shared_genres"]),
                                                         -item["movie"]["average_rating"], item["movie"]["title"].casefold()), trace=trace)
         if trace is not None:

@@ -13,6 +13,7 @@ from app.database import connection, fetch_all, fetch_one, initialize_schema
 from app.graph_views import accounts as graph_accounts, account_genres, account_network, account_recommendation_paths, movie_network, overview
 from app.importer import import_movielens
 from app import lab as algorithm_lab
+from app import lab_layout
 from app.movies import get_movie, search_movies
 from app.recommendations import RecommendationEngine
 from app.schemas import Credentials, RatingInput, Registration, TagInput
@@ -35,6 +36,38 @@ class LabRunInput(BaseModel):
     min_common: int = Field(default=2, ge=1, le=10)
     min_internal: int = Field(default=3, ge=1, le=20)
     target: int = Field(default=1, ge=1, le=4)
+
+
+class LabLayoutNode(BaseModel):
+    id: str
+    label: str
+    type: str = ""
+    source: bool = False
+    level: int | None = None
+    x: float | None = None
+    y: float | None = None
+
+
+class LabLayoutEdge(BaseModel):
+    source: str
+    target: str
+    label: str | None = None
+
+
+class LabLayoutGraph(BaseModel):
+    key: str
+    engine: Literal["dot", "neato", "fdp", "sfdp"] = "neato"
+    rankdir: Literal["LR", "TB"] | None = None
+    directed: bool = False
+    detail: bool = False
+    detail_label: str | None = None
+    height: float | None = None
+    nodes: list[LabLayoutNode] = Field(default_factory=list, max_length=16)
+    edges: list[LabLayoutEdge] = Field(default_factory=list, max_length=80)
+
+
+class LabLayoutInput(BaseModel):
+    graphs: list[LabLayoutGraph] = Field(default_factory=list, max_length=12)
 
 
 @asynccontextmanager
@@ -262,6 +295,15 @@ def lab_run(payload: LabRunInput, request: Request):
     while len(lab_runs) > 8:
         lab_runs.popitem(last=False)
     return output
+
+
+@app.post("/api/v1/lab/layout")
+def lab_layout_run(payload: LabLayoutInput, request: Request):
+    validate_csrf(request)
+    layouts = {}
+    for item in payload.graphs:
+        layouts[item.key] = lab_layout.build_svg(item.model_dump())
+    return {"layouts": layouts}
 
 
 @app.get("/api/v1/lab/runs/{run_id}")

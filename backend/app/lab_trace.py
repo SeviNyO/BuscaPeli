@@ -17,18 +17,55 @@ def json_value(value):
 
 
 class LabTrace:
-    def __init__(self, limit=3000, level="detailed"):
+    def __init__(self, limit=3000, level="detailed", stage_cap=None):
         self.limit = limit
         self.level = level
         self.events = []
         self.total = 0
         self.stage = ""
         self.counts = {}
+        self.stage_counts = {}
+        self.stage_cap = stage_cap
+        self.special_counts = {}
 
     def record(self, algorithm, kind, payload=None, state=None):
         self.total += 1
         self.counts[kind] = self.counts.get(kind, 0) + 1
+        stage_count = self.stage_counts.get(self.stage, 0) + 1
+        self.stage_counts[self.stage] = stage_count
         if len(self.events) >= self.limit:
+            return
+        # El recorrido real puede producir cientos de miles de operaciones. Se
+        # conservan operaciones consecutivas al inicio de cada etapa, además de
+        # decisiones y cierres, sin cambiar el algoritmo ni sus resultados.
+        milestones = {"finish", "early_stop", "end_pass", "select_community",
+                      "filter_candidates", "build_subgraph", "ranked", "reach_limit"}
+        rare = kind in {"path_compression", "similarity_rejected", "cycle_rejected"} or (
+            kind == "check_internal_similarity" and payload and payload.get("accepted") is False)
+        if self.stage_cap and kind == "union_decision":
+            rare = True
+        # Aun cuando se agrupan miles de aristas, mantener descubrimientos de
+        # nivel 2 y relajaciones de películas para el relato didáctico.
+        special = None
+        if self.stage_cap and kind == "discover_vertex" and payload and payload.get("depth") == 2:
+            special = f"{self.stage}:depth2"
+        elif self.stage_cap and kind == "dequeue" and payload and payload.get("node", [None])[0] in {"genre", "keyword", "user"}:
+            special = f"{self.stage}:dequeue"
+        elif self.stage_cap and kind == "already_visited" and payload and payload.get("depth") == 2:
+            special = f"{self.stage}:visited"
+        elif self.stage_cap and kind == "relaxation_success" and payload and payload.get("to", [None])[0] == "movie":
+            special = f"{self.stage}:movie_relaxation"
+        elif self.stage_cap and kind == "relaxation_rejected" and payload and payload.get("old_distance") is not None:
+            special = f"{self.stage}:comparison"
+        if rare and self.special_counts.get(kind, 0) < 5:
+            self.special_counts[kind] = self.special_counts.get(kind, 0) + 1
+        elif special and self.special_counts.get(special, 0) < (6 if "depth2" in special else 3):
+            self.special_counts[special] = self.special_counts.get(special, 0) + 1
+        elif self.stage_cap and stage_count > self.stage_cap and kind not in milestones and (
+            stage_count > self.stage_cap + 100 or kind not in {"union", "similarity_rejected",
+                                               "path_compression", "rank_updated",
+                                               "merge_complete", "select_item"}
+        ):
             return
         if self.level == "summary" and kind not in {
             "initialize", "finish", "end_pass", "select_community",
@@ -60,7 +97,7 @@ class LabTrace:
 
     def report(self):
         return {"events": self.events, "total_operations": self.total,
-                "captured_events": len(self.events),
-                "partial": len(self.events) >= self.limit,
+                 "captured_events": len(self.events),
+                 "partial": len(self.events) < self.total,
                 "event_counts": self.counts,
                 "infinity": "null en el campo de distancia significa ∞"}

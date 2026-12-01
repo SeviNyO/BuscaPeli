@@ -36,7 +36,8 @@ class UFDS:
         self.components -= 1
         if self.trace is not None:
             self.trace.record("ufds", "union", {"first": first, "second": second,
-                                               "root": root_first, "components": self.components},
+                                               "root": root_first, "rank": self.rank[root_first],
+                                               "components": self.components},
                               {"parent": dict(enumerate(self.parent)) if isinstance(self.parent, list)
                                else dict(self.parent), "rank": dict(enumerate(self.rank))
                                if isinstance(self.rank, list) else dict(self.rank)})
