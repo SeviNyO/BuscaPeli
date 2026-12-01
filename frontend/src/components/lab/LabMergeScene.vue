@@ -74,12 +74,14 @@ const phaseName = computed(() => ({
 <style scoped>
 .merge-scene { width: 100%; display: grid; gap: 20px; align-content: center; }
 .sort-rules { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; padding: 12px 16px;
-  background: #273948; border-radius: 12px; font-size: 16px; color: #dfeefd; }
+  justify-content: center; text-align: center; background: #273948; border-radius: 12px;
+  font-size: 16px; color: #dfeefd; }
 .sort-rules strong { color: #f3d17d; }
-.row-label { display: block; color: #b8d2e7; font-weight: 750; font-size: 17px; margin-bottom: 7px; }
-.array-row { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 6px; width: 100%; overflow-x: auto; padding: 5px 0 12px; }
+.row-label { display: block; text-align: center; color: #b8d2e7; font-weight: 750; font-size: 17px; margin-bottom: 7px; }
+.array-row { display: flex; flex-wrap: nowrap; align-items: stretch; justify-content: safe center;
+  gap: 6px; width: 100%; overflow-x: auto; padding: 5px 0 12px; }
 .array-block { flex: 1 0 96px; min-width: 96px; max-width: 190px; min-height: 116px; display: grid;
-  align-content: start; gap: 5px; border: 2px solid #7288a2; border-radius: 11px;
+  align-content: start; gap: 5px; text-align: center; border: 2px solid #7288a2; border-radius: 11px;
   background: #24384a; padding: 10px; transition: transform .25s, background .25s, border-color .25s; }
 .array-block strong { font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; min-height: 38px; }
 .array-block b { color: #f6d879; font-size: 28px; white-space: nowrap; }
@@ -95,8 +97,8 @@ const phaseName = computed(() => ({
 .branch span { font-size: 17px; align-self: center; }
 .halves { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; min-width: 0; }
 .halves > div { min-width: 0; }
-.comparison { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
-  padding: 14px 20px; border-radius: 11px; background: #4b4029; color: #fff; }
+.comparison { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px;
+  text-align: center; padding: 14px 20px; border-radius: 11px; background: #4b4029; color: #fff; }
 .comparison strong { font-size: 25px; }
 .comparison span { font-size: 16px; }
 .merge-arrow { text-align: center; color: #c3e9d0; font-size: 16px; font-weight: 650; }

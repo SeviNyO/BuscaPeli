@@ -72,7 +72,7 @@ onMounted(() => {
         @click="currentTab = item.id">{{item.title}}</button>
     </nav>
     <div v-if="step" class="lesson">
-      <div class="lesson-heading">
+      <div class="lesson-heading" :class="{ 'merge-heading': step.scene === 'sort' }">
         <div><span class="eyebrow">{{tab.title.toUpperCase()}} · ETAPA {{stageIndex + 1}} DE {{stages.length}}</span>
           <h2>{{step.algorithm}} <span>· {{step.title}}</span></h2>
            <p>Paso {{positionInStage}} de {{stageLength}} en esta etapa · {{index + 1}} de {{steps.length}} en el recorrido</p>
@@ -120,6 +120,7 @@ h1 { margin: 8px 0; font-size: clamp(29px,3vw,43px); letter-spacing: -.03em; }
 .loading { padding: 50px 20px; color: #d6e4f1; font-size: 19px; }
 .lesson { display: grid; gap: 15px; }
 .lesson-heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.lesson-heading.merge-heading { flex-direction: column; align-items: center; text-align: center; }
 .lesson-heading h2 { font-size: clamp(24px,2.4vw,34px); margin: 6px 0; }
 .lesson-heading h2 span { color: #d7e3f0; font-weight: 550; }
 .lesson-heading p { margin: 0; }
@@ -137,9 +138,16 @@ progress { width: min(390px,100%); height: 14px; accent-color: var(--lab-accent)
 .legend i.line { width: 27px; height: 5px; border: 0; border-radius: 4px; }
 .actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; }
 .actions button { min-width: 130px; background: #2a4155; color: white; border: 1px solid #7a90a3;
-  padding: 10px 20px; border-radius: 10px; font-weight: 750; font-size: 17px; }
+  padding: 10px 20px; border-radius: 10px; font-weight: 750; font-size: 17px;
+  box-shadow: 0 4px 0 #152535, 0 8px 16px #0005; touch-action: manipulation;
+  transition: transform .12s ease, box-shadow .12s ease, filter .12s ease; }
 .actions .next { color: #101820; background: var(--lab-accent); border-color: var(--lab-accent); }
-.actions button:disabled { opacity: .42; cursor: not-allowed; }
+.actions button:not(:disabled):hover { transform: translateY(-2px); filter: brightness(1.12);
+  box-shadow: 0 6px 0 #152535, 0 12px 18px #0006; }
+.actions button:not(:disabled):active { transform: translateY(3px) scale(.97); filter: brightness(.85);
+  box-shadow: 0 1px 0 #152535, 0 2px 5px #0006; }
+.actions button:disabled { opacity: .42; cursor: not-allowed; box-shadow: none; }
 button:focus-visible,input:focus-visible,a:focus-visible { outline: 3px solid #f5d67d; outline-offset: 2px; }
 @media(max-width:600px) { .tabs button { flex: 1 1 40%; }.actions button { flex: 1; min-width: 85px; padding: 9px; } }
+@media(prefers-reduced-motion:reduce) { .actions button { transition: none; } }
 </style>
