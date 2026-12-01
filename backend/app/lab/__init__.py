@@ -6,13 +6,13 @@ from functools import lru_cache
 from itertools import combinations
 from time import perf_counter
 
-from app.algorithms.graph import Graph, bfs
+from app.lab.algorithms.graph import Graph, bfs
 from app.config import settings
 from app.database import fetch_all, fetch_one
-from app.keywords import KeywordIndex
-from app.lab_trace import LabTrace
+from app.lab.keywords import KeywordIndex
+from app.lab.trace import LabTrace
 from app.movies import all_movies, get_movie
-from app.recommendations import RecommendationEngine
+from app.lab.engine import RecommendationEngine
 
 DEMO_RATINGS = {
     "Toy Story": {"A": 5, "C": 4, "D": 2},
@@ -398,7 +398,12 @@ def run(engine, mode, kind, movie_id=None, limit=10, keyword_id=None, trace_leve
         if movie_id not in movies:
             raise ValueError("Película de demostración no encontrada")
     else:
-        lab, movies, rows = engine, None, None
+        # El motor en producción no contiene instrumentación; el laboratorio
+        # reutiliza sus grafos y comunidades sin modificarlo.
+        lab = RecommendationEngine()
+        lab.__dict__.update(engine.__dict__)
+        lab.keywords = KeywordIndex()
+        movies, rows = None, None
         if kind != "preparation" and (movie_id is None or get_movie(movie_id) is None):
             raise ValueError("Selecciona una película válida del catálogo")
     if kind == "preparation":

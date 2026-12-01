@@ -53,27 +53,17 @@ class RecommendationEngine:
         return (first, second) if first < second else (second, first)
 
     @classmethod
-    def _can_merge(cls, group_a, group_b, common_movies, minimum, trace=None):
+    def _can_merge(cls, group_a, group_b, common_movies, minimum):
         """Todos los pares entre ambas comunidades deben compartir el mínimo interno."""
         small, big = (group_a, group_b) if len(group_a) <= len(group_b) else (group_b, group_a)
         for user_a in small:
             for user_b in big:
                 if common_movies.get(cls._canonical_pair(user_a, user_b), 0) < minimum:
-                    if trace is not None:
-                        trace.record("kruskal", "check_internal_similarity",
-                                     {"users": [user_a, user_b],
-                                      "common": common_movies.get(cls._canonical_pair(user_a, user_b), 0),
-                                      "minimum": minimum, "accepted": False})
                     return False
-                if trace is not None:
-                    trace.record("kruskal", "check_internal_similarity",
-                                 {"users": [user_a, user_b],
-                                  "common": common_movies.get(cls._canonical_pair(user_a, user_b), 0),
-                                  "minimum": minimum, "accepted": True})
         return True
 
     def _communities(self, min_common, target_communities, min_rating, min_internal_common,
-                     trace=None, users=None, ratings=None, restricted=True):
+                     users=None, ratings=None, restricted=True):
         users = users if users is not None else [row["user_id"] for row in fetch_all(
             "SELECT user_id FROM dataset_users ORDER BY user_id")]
         viewers_by_movie = defaultdict(list)
@@ -82,8 +72,7 @@ class RecommendationEngine:
                              "SELECT user_id,movie_id FROM dataset_ratings WHERE rating >= %s", (min_rating,)))
         for row in positive_rows:
             viewers_by_movie[row["movie_id"]].append(row["user_id"])
-        # Se conservan también los pares con una sola película compartida: la validación
-        # interna los necesita para rechazar uniones incompatibles (valor faltante = 0).
+        # También se conservan pares con una sola película para validar las uniones.
         common_movies = defaultdict(int)
         for viewers in viewers_by_movie.values():
             for first, second in combinations(sorted(set(viewers)), 2):
@@ -92,13 +81,8 @@ class RecommendationEngine:
         edges = [Edge(("user", first), ("user", second), 1 / shared)
                  for (first, second), shared in common_movies.items() if shared >= min_common]
         self.similarity_edges = len(edges)
-        if trace is not None:
-            self.edge_order_by_pair = {
-                (edge.start[1], edge.end[1]): index for index, edge in enumerate(edges)}
 
-        # Kruskal con restricción de similitud interna. UFDS evita ciclos y
-        # members_by_root permite consultar integrantes sin recorrer todo el dataset.
-        sets = UFDS(user_nodes, trace=trace)
+        sets = UFDS(user_nodes)
         members_by_root = {("user", user_id): {user_id} for user_id in users}
         accepted = []
         rejected_internal = 0
@@ -108,46 +92,13 @@ class RecommendationEngine:
             root_a = sets.find(edge.start)
             root_b = sets.find(edge.end)
             if root_a == root_b:
-                if trace is not None:
-                    trace.record("kruskal", "cycle_rejected",
-                                 {"from": edge.start, "to": edge.end, "weight": edge.weight})
                 continue
             group_a = members_by_root[root_a]
             group_b = members_by_root[root_b]
-            if trace is not None:
-                trace.record("kruskal", "inspect_edge",
-                             {"from": edge.start, "to": edge.end, "weight": edge.weight,
-                              "common": round(1 / edge.weight), "group_a": sorted(group_a),
-                              "group_b": sorted(group_b)})
-            if restricted and not self._can_merge(group_a, group_b, common_movies, min_internal_common, trace):
+            if restricted and not self._can_merge(group_a, group_b, common_movies, min_internal_common):
                 rejected_internal += 1
-                if trace is not None:
-                    trace.record("kruskal", "similarity_rejected",
-                                  {"from": edge.start, "to": edge.end, "weight": edge.weight,
-                                   "common": round(1 / edge.weight), "components": sets.components,
-                                   "roots": [root_a, root_b],
-                                   "group_a": sorted(group_a)[:10], "group_b": sorted(group_b)[:10],
-                                   "members_a": sorted(group_a), "members_b": sorted(group_b),
-                                   "minimum": min_internal_common})
                 continue
-            previous = {
-                "parent": [sets.parent[edge.start], sets.parent[edge.end]],
-                "rank": [sets.rank[root_a], sets.rank[root_b]],
-            } if trace is not None else None
             sets.union(edge.start, edge.end)
-            if trace is not None:
-                trace.record("kruskal", "union_decision", {
-                    "from": edge.start, "to": edge.end,
-                    "weight": edge.weight, "common": round(1 / edge.weight),
-                    "original_index": self.edge_order_by_pair.get((edge.start[1], edge.end[1])),
-                    "roots_before": [root_a, root_b],
-                    "parents_before": previous["parent"],
-                    "ranks_before": previous["rank"],
-                    "parents_after": [sets.parent[edge.start], sets.parent[edge.end]],
-                    "root_after": sets.find(edge.start),
-                    "rank_after": sets.rank[sets.find(edge.start)],
-                    "components": sets.components,
-                })
             accepted.append(edge)
             new_root = sets.find(edge.start)
             merged = group_a | group_b
@@ -158,11 +109,6 @@ class RecommendationEngine:
         self.accepted_similarity_edges = len(accepted)
         self.accepted_edges = accepted
         self.rejected_internal_edges = rejected_internal
-        if trace is not None:
-            trace.record("kruskal", "finish",
-                         {"components": sets.components, "accepted_edges": len(accepted),
-                          "reason": "target" if sets.components <= target_communities else "exhausted"})
-
         grouped = {}
         for user_id in users:
             root = sets.find(("user", user_id))
@@ -175,7 +121,7 @@ class RecommendationEngine:
                                 for community_id, group in enumerate(ordered)}
         return community_by_user, members_by_community
 
-    def _select_dominant_community(self, seed_users, seed_movie, trace=None):
+    def _select_dominant_community(self, seed_users, seed_movie):
         """Comunidad con mayor suma de ratings positivos hacia la película semilla."""
         support = defaultdict(float)
         fan_count = defaultdict(int)
@@ -190,11 +136,6 @@ class RecommendationEngine:
             fan_count[community_id] += 1
         if not support:
             return None
-        if trace is not None:
-            trace.record("collaborative", "community_support",
-                         {"communities": [{"id": community_id, "rating_sum": round(total, 2),
-                                           "fans": fan_count[community_id]}
-                                          for community_id, total in sorted(support.items())]})
         return min(support, key=lambda community_id: (
             -support[community_id], -fan_count[community_id], community_id))
 
@@ -240,7 +181,7 @@ class RecommendationEngine:
         return final_candidates, genre_candidates, shared_by_movie, minimum
 
     def collaborative(self, movie_id: int, limit: int = 12, threshold: float = 4.0,
-                      filter_genres: bool = True, trace=None, seed=None, movies=None, peer_ratings=None):
+                      filter_genres: bool = True, seed=None, movies=None, peer_ratings=None):
         seed = seed if seed is not None else get_movie(movie_id)
         if seed is None:
             return None
@@ -248,11 +189,7 @@ class RecommendationEngine:
         start = ("movie", movie_id)
         max_weight = 5.5 - threshold
         allowed_edge = lambda cost: cost <= max_weight
-        if trace is not None:
-            trace.stage = "direct_fans"
-
-        # 1. Fans directos: BFS a profundidad 1.
-        distances, _ = bfs(self.user_movie, start, 1, allowed_edge, trace=trace)
+        distances, _ = bfs(self.user_movie, start, 1, allowed_edge)
         seed_users = {node[1] for node, depth in distances.items()
                       if node[0] == "user" and depth == 1}
         if not seed_users:
@@ -260,16 +197,8 @@ class RecommendationEngine:
                 seed, f"Ningún usuario del dataset calificó esta película con {threshold} estrellas o más.")
 
         communities_reached = {self.community_by_user[user_id]
-                                for user_id in seed_users if user_id in self.community_by_user}
-
-        # 2. Comunidad dominante y peers.
-        if trace is not None:
-            trace.stage = "community_selection"
-        community_id = self._select_dominant_community(seed_users, movie_id, trace)
-        if trace is not None:
-            trace.record("collaborative", "select_community",
-                         {"community_id": community_id, "fans": sorted(seed_users),
-                          "criterion": "sum_ratings"})
+                               for user_id in seed_users if user_id in self.community_by_user}
+        community_id = self._select_dominant_community(seed_users, movie_id)
         if community_id is None:
             peers = set(seed_users)
             selected_fans = set(seed_users)
@@ -279,23 +208,14 @@ class RecommendationEngine:
             if not selected_fans:
                 selected_fans = set(seed_users)
 
-        # 3. Descubrimiento restringido: solo los fans de la comunidad seleccionada.
         allowed_vertex = lambda node: node[0] == "movie" or node[1] in selected_fans
-        if trace is not None:
-            trace.stage = "restricted_bfs"
-            trace.record("collaborative", "filter_candidates",
-                         {"selected_fans": sorted(selected_fans), "peers": len(peers),
-                          "peers_sample": sorted(peers)[:12],
-                          "excluded_fans": sorted(seed_users - selected_fans)[:12]})
-        distances, _ = bfs(self.user_movie, start, 2, allowed_edge, allowed_vertex, trace=trace)
+        distances, _ = bfs(self.user_movie, start, 2, allowed_edge, allowed_vertex)
         collaborative_candidates = {node[1] for node, depth in distances.items()
                                     if node[0] == "movie" and depth == 2 and node[1] != movie_id}
         if not collaborative_candidates:
             return self._empty_response(
                 seed, "La comunidad dominante no aportó películas candidatas para esta semilla.")
 
-        # La ruta heredada conserva su filtro híbrido. V2 mantiene los
-        # candidatos comunitarios sin depender de géneros o keywords.
         if filter_genres:
             seed_genres = self.genres_by_movie.get(movie_id, set()) - {"IMAX"}
             final_candidates, genre_candidates, shared_by_movie, minimum_shared = self._filter_genre_candidates(
@@ -303,46 +223,15 @@ class RecommendationEngine:
         else:
             final_candidates = collaborative_candidates
             genre_candidates, shared_by_movie, minimum_shared = set(), {}, 0
-        if trace is not None:
-            trace.stage = "candidate_filter"
-            trace.record("collaborative", "filter_candidates",
-                         {"collaborative": len(collaborative_candidates),
-                          "final": len(final_candidates), "genre_filter": filter_genres,
-                          "genre_candidates": len(genre_candidates),
-                          "minimum_shared": minimum_shared,
-                          "accepted_sample": sorted(final_candidates)[:10],
-                          "rejected_sample": sorted(collaborative_candidates - final_candidates)[:10],
-                          "accepted_details": [
-                              {"movie_id": candidate, "shared": sorted(shared_by_movie.get(candidate, set()))}
-                              for candidate in sorted(final_candidates)[:5]],
-                          "rejected_details": [
-                              {"movie_id": candidate,
-                               "shared": sorted(seed_genres &
-                                                (self.genres_by_movie.get(candidate, set()) - {"IMAX"})),
-                               "in_genre_graph": candidate in genre_candidates}
-                              for candidate in sorted(collaborative_candidates - final_candidates)[:5]]
-                          if filter_genres else []})
-
         if not final_candidates:
             return self._empty_response(
                 seed, "No hay candidatas que cumplan el mínimo de géneros compartidos."
                 if filter_genres else "No hay candidatas de esta comunidad.")
 
-        # 5. Bellman-Ford sobre el subgrafo permitido.
         subgraph = self._affinity_subgraph(start, peers, final_candidates, max_weight)
-        if trace is not None:
-            trace.subgraph = subgraph
-            trace.stage = "affinity"
-            trace.record("collaborative", "build_subgraph",
-                         {"vertices": len(subgraph.vertices),
-                          "directed_edges": sum(map(len, subgraph.adjacency))})
         costs, predecessors = bellman_ford(
             subgraph, start, set(subgraph.get_all_vertices()), allowed_edge,
-            with_predecessors=True, trace=trace)
-        if trace is not None:
-            trace.affinity_distances = costs
-
-        # 6. Votos de los peers de la comunidad dominante.
+            with_predecessors=True)
         peer_ratings = (fetch_all(
             "SELECT user_id,movie_id,rating FROM dataset_ratings "
             "WHERE user_id = ANY(%s) AND movie_id = ANY(%s) AND rating >= %s",
@@ -351,18 +240,8 @@ class RecommendationEngine:
                 row["user_id"] in peers and row["movie_id"] in final_candidates
                 and float(row["rating"]) >= threshold])
         by_candidate = defaultdict(list)
-        voters_by_candidate = defaultdict(list) if trace is not None else None
         for row in peer_ratings:
             by_candidate[row["movie_id"]].append(float(row["rating"]))
-            if voters_by_candidate is not None:
-                voters_by_candidate[row["movie_id"]].append(row["user_id"])
-        if trace is not None:
-            trace.stage = "votes"
-            for candidate in sorted(final_candidates):
-                trace.record("collaborative", "count_votes",
-                             {"movie_id": candidate, "votes": len(by_candidate[candidate]),
-                              "voter_sample": sorted(voters_by_candidate[candidate])[:3],
-                              "affinity_cost": costs.get(("movie", candidate), inf)})
 
         movies = movies if movies is not None else {movie["movie_id"]: movie for movie in all_movies()}
         results = []
@@ -389,30 +268,13 @@ class RecommendationEngine:
         if not results:
             return self._empty_response(
                 seed, "Ninguna candidata quedó con costo de afinidad y votos suficientes.")
-
-        if trace is not None:
-            trace.stage = "community_sort"
-            trace.record("merge_sort", "input",
-                         {"movie_ids": [item["movie"]["movie_id"] for item in results[:12]],
-                          "preview": [{"movie_id": item["movie"]["movie_id"],
-                                       "title": item["movie"]["title"],
-                                       "values": [item["affinity_cost"], item["recommended_by_users"]]}
-                                      for item in results[:12]],
-                          "total": len(results)})
         ranked = merge_sort(results, key=lambda item: (
             item["affinity_cost"], -item["recommended_by_users"],
-            item["movie"]["title"].casefold()), trace=trace)
-        if trace is not None:
-            trace.stage = "community_top"
-            trace.record("collaborative", "ranked", {"movie_ids": [item["movie"]["movie_id"] for item in ranked[:40]],
-                                                     "total": len(ranked), "partial": len(ranked) > 40})
-        selected = greedy_top_n(ranked, limit, trace=trace)
+            item["movie"]["title"].casefold()))
+        selected = greedy_top_n(ranked, limit)
         for item in selected:
             item["affinity_path"] = shortest_path(
                 predecessors, start, ("movie", item["movie"]["movie_id"]))
-        if trace is not None and selected:
-            trace.path_costs = [costs[tuple(vertex)]
-                                for vertex in selected[0]["affinity_path"]]
 
         return {
             "movie": seed,
@@ -443,17 +305,14 @@ class RecommendationEngine:
                     "descubiertas exclusivamente por fans de esa comunidad.",
         }
 
-    def by_community(self, movie_id: int, limit: int = 10, threshold: float = 4.0,
-                     trace=None, **kwargs):
-        return self.collaborative(movie_id, limit, threshold, filter_genres=False, trace=trace, **kwargs)
+    def by_community(self, movie_id: int, limit: int = 10, threshold: float = 4.0, **kwargs):
+        return self.collaborative(movie_id, limit, threshold, filter_genres=False, **kwargs)
 
-    def by_genre(self, movie_id: int, limit: int = 12, trace=None, seed=None, movies=None):
+    def by_genre(self, movie_id: int, limit: int = 12, seed=None, movies=None):
         seed = seed if seed is not None else get_movie(movie_id)
         if seed is None:
             return None
-        if trace is not None:
-            trace.stage = "genre_bfs"
-        distances, _ = bfs(self.movie_genre, ("movie", movie_id), 2, trace=trace)
+        distances, _ = bfs(self.movie_genre, ("movie", movie_id), 2)
         movies = movies if movies is not None else {movie["movie_id"]: movie for movie in all_movies()}
         results = []
         for node, depth in distances.items():
@@ -461,39 +320,21 @@ class RecommendationEngine:
                 continue
             candidate = movies[node[1]]
             shared = sorted((set(seed["genres"]) & set(candidate["genres"])) - {"IMAX"})
-            if trace is not None:
-                trace.stage = "genre_intersection"
-                trace.record("genre", "count_shared_genres",
-                             {"movie_id": node[1], "shared": shared, "count": len(shared)})
             if shared:
                 results.append({"movie": candidate, "shared_genres": shared, "reason": "same_genre"})
-        if trace is not None:
-            trace.stage = "genre_sort"
-            trace.record("merge_sort", "input",
-                         {"movie_ids": [item["movie"]["movie_id"] for item in results[:12]],
-                          "preview": [{"movie_id": item["movie"]["movie_id"],
-                                       "title": item["movie"]["title"],
-                                       "values": [len(item["shared_genres"]),
-                                                  item["movie"]["average_rating"]]}
-                                      for item in results[:12]],
-                          "total": len(results)})
         ranked = merge_sort(results, key=lambda item: (-len(item["shared_genres"]),
-                                                        -item["movie"]["average_rating"], item["movie"]["title"].casefold()), trace=trace)
-        if trace is not None:
-            trace.stage = "genre_top"
-            trace.record("genre", "ranked", {"movie_ids": [item["movie"]["movie_id"] for item in ranked[:40]],
-                                            "total": len(ranked), "partial": len(ranked) > 40})
-        return {"movie": seed, "items": greedy_top_n(ranked, limit, trace=trace), "total": len(ranked),
-                 "algorithm": ["BFS", "Merge Sort", "Greedy Top-N"]}
+                                                        -item["movie"]["average_rating"], item["movie"]["title"].casefold()))
+        return {"movie": seed, "items": greedy_top_n(ranked, limit), "total": len(ranked),
+                "algorithm": ["BFS", "Merge Sort", "Greedy Top-N"]}
 
     def by_keyword(self, movie_id: int, limit: int = 10, keyword_id: int | None = None,
-                   trace=None, seed=None, movies=None):
+                   seed=None, movies=None):
         seed = seed if seed is not None else get_movie(movie_id)
         if seed is None:
             return None
         items, total = self.keywords.recommend(
             movie_id, movies if movies is not None else
-            {movie["movie_id"]: movie for movie in all_movies()}, limit, keyword_id, trace=trace)
+            {movie["movie_id"]: movie for movie in all_movies()}, limit, keyword_id)
         return {"movie": seed, "items": items, "total": total,
                 "topics": self.keywords.topics(movie_id),
                 "algorithm": ["BFS", "Merge Sort", "Greedy Top-N"],

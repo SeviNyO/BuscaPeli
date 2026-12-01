@@ -13,7 +13,7 @@ from app.database import connection, fetch_all, fetch_one, initialize_schema
 from app.graph_views import accounts as graph_accounts, account_genres, account_network, account_recommendation_paths, movie_network, overview
 from app.importer import import_movielens
 from app import lab as algorithm_lab
-from app import lab_layout
+from app.lab import layout as lab_layout
 from app.movies import get_movie, search_movies
 from app.recommendations import RecommendationEngine
 from app.schemas import Credentials, RatingInput, Registration, TagInput

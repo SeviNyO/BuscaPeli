@@ -35,7 +35,7 @@ La antigua vista de grafos sigue disponible en `/graphs/legacy`. Usa Sigma.js y 
 
 El panorama usuario–película dibuja todas las conexiones de calificación alta de cuentas registradas (≥ 4) y solo una pequeña muestra de aristas del CSV para conservar la legibilidad. El selector «Solo nodos conectados / Todos los nodos» permite ver únicamente los de la muestra o navegar todos los nodos ampliando y desplazando el lienzo. La búsqueda permite filtrar por categoría y localizar cualquier nodo. Al seleccionar una cuenta se pueden explorar las coincidencias o elegir una recomendación para ver el camino mínimo calculado; las comunidades se calculan con ratings del CSV, no con otras cuentas registradas.
 
-Los algoritmos están en `backend/app/algorithms/`, separados de FastAPI y PostgreSQL. Se adaptaron a la estructura de listas de adyacencia de los notebooks del curso. Tags se persisten, pero no participan del recomendador.
+Los algoritmos de producción están en `backend/app/algorithms/`, sin trazas y separados de FastAPI y PostgreSQL. El laboratorio y sus versiones instrumentadas están en `backend/app/lab/`. Se adaptaron a la estructura de listas de adyacencia de los notebooks del curso. Tags se persisten, pero no participan del recomendador.
 
 ## Ejecución local
 
